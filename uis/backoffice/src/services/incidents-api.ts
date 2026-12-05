@@ -192,7 +192,7 @@ export async function analyzeIncidentsCsv(file: File): Promise<IncidentsAnalysis
           return toIncidentsAnalysisSummary(task.result);
         }
         if (task.status === "failure") {
-          throw new Error(task.error || "No se pudo analizar el archivo.");
+          throw new Error("No se pudo analizar el archivo.");
         }
         await new Promise((resolve) => setTimeout(resolve, 250));
       }

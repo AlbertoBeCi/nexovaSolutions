@@ -1,15 +1,13 @@
 /**
  * NEXOVA SOLUTIONS - lib/auth-storage.ts
- * Guarda el access token en localStorage. Con try/catch y guard de `window`
- * porque puede correr en SSR o en un navegador con storage bloqueado (mismo
- * cuidado que uis/website/src/app/_components/theme-toggle.tsx con el tema).
- *
- * Expone subscribeToken() para que componentes como nav-links.tsx puedan
- * leerlo con useSyncExternalStore (el evento nativo "storage" del navegador
- * no se dispara para cambios hechos por la propia pestaña).
+ * La sesion real vive exclusivamente en la cookie HttpOnly emitida por el
+ * backend (`nexova_session`). Este modulo solo conserva un indicador booleano
+ * no sensible en sessionStorage para sincronizar la UI (`NavLinks`) sin
+ * exponer jamas el JWT en localStorage.
  */
 
-const TOKEN_KEY = "nexova_auth_token";
+const LEGACY_TOKEN_KEY = "nexova_auth_token";
+const SESSION_HINT_KEY = "nexova_has_session";
 
 const listeners = new Set<() => void>();
 
@@ -25,18 +23,20 @@ export function subscribeToken(listener: () => void): () => void {
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.localStorage.getItem(TOKEN_KEY);
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    return window.sessionStorage.getItem(SESSION_HINT_KEY);
   } catch {
     return null;
   }
 }
 
-export function setToken(token: string): void {
+export function setToken(_token = "cookie"): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(TOKEN_KEY, token);
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    window.sessionStorage.setItem(SESSION_HINT_KEY, "1");
   } catch {
-    // almacenamiento no disponible (navegación privada, storage lleno, etc.)
+    // almacenamiento no disponible
   }
   notify();
 }
@@ -44,7 +44,8 @@ export function setToken(token: string): void {
 export function clearToken(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(TOKEN_KEY);
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    window.sessionStorage.removeItem(SESSION_HINT_KEY);
   } catch {
     // ignorar
   }

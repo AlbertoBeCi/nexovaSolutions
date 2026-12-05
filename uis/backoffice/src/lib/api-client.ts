@@ -14,7 +14,7 @@
  * para que la pagina lo muestre en el formulario.
  */
 
-import { clearToken, getToken } from "./auth-storage";
+import { clearToken } from "./auth-storage";
 import { getLoginHref } from "./auth-navigation";
 import { track } from "../services/telemetry";
 import { currentRequestId, isUuid, normalizeRoute, requestHeaders, withTelemetryRequest } from "../services/telemetry-context";
@@ -90,9 +90,7 @@ export async function apiRequest(
   translateIssue: TranslateIssue,
   options: { redirectOnUnauthorized?: boolean } = {}
 ): Promise<Response> {
-  const token = getToken();
   const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
   const id = currentRequestId();
   for (const [key, value] of Object.entries(requestHeaders(id))) headers.set(key, value);
   const startedAt = Date.now();
@@ -103,7 +101,11 @@ export async function apiRequest(
 
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers,
+      credentials: "include",
+    });
   } catch (error) {
     measure(0, error instanceof Error && error.name === "AbortError" ? "aborted" : "network_error");
     throw new ApiRequestError(
@@ -115,11 +117,8 @@ export async function apiRequest(
   const effectiveId = response.headers.get("X-Request-ID");
   measure(response.status, "response", isUuid(effectiveId) ? effectiveId : id);
 
-  if (response.status === 401 && token && options.redirectOnUnauthorized !== false) {
+  if (response.status === 401 && options.redirectOnUnauthorized !== false) {
     clearToken();
-    // Navegacion dura a proposito: apiRequest corre fuera de un componente
-    // o evento de React (no hay useRouter aca), y un reload completo deja
-    // el estado del cliente limpio tras invalidar la sesion.
     if (typeof window !== "undefined") {
       window.location.href = getLoginHref(`${window.location.pathname}${window.location.search}`);
     }

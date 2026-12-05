@@ -49,7 +49,7 @@ def inventory_engine(tmp_path):
 
 
 @pytest.fixture
-def client(inventory_engine, users_table, profiles_table, auth_headers, monkeypatch):
+def client(inventory_engine, users_table, profiles_table, operator_headers, monkeypatch):
     monkeypatch.delenv("SUPABASE_DATABASE_URL", raising=False)
 
     def get_test_session():
@@ -61,7 +61,7 @@ def client(inventory_engine, users_table, profiles_table, auth_headers, monkeypa
     app.dependency_overrides[get_profiles_table] = lambda: profiles_table
     response_cache.clear()
     test_client = TestClient(app)
-    test_client.headers.update(auth_headers)
+    test_client.headers.update(operator_headers)
     yield test_client
     test_client.close()
     app.dependency_overrides.clear()
@@ -310,7 +310,7 @@ def test_order_history_uses_creator_email_when_profile_is_missing(client):
 
     history = client.get("/inventory/orders")
 
-    assert history.json()[0]["creator_name"] == "user@nexova.com"
+    assert history.json()[0]["creator_name"] == "manager@nexova.com"
 
 
 def test_order_history_returns_null_creator_name_when_creator_uuid_is_unavailable(client, users_table):

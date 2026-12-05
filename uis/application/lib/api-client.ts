@@ -12,7 +12,7 @@
  * para que la pagina lo muestre en el formulario.
  */
 
-import { clearToken, getToken } from "@/lib/auth-storage";
+import { clearToken } from "@/lib/auth-storage";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -53,24 +53,24 @@ export async function apiRequest(
   path: string,
   init: RequestInit,
   fallbackMessage: string,
-  translateIssue: TranslateIssue
+  translateIssue: TranslateIssue,
+  options: { redirectOnUnauthorized?: boolean } = {}
 ): Promise<Response> {
-  const token = getToken();
   const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers,
+      credentials: "include",
+    });
   } catch {
     throw new Error("No se pudo conectar con el servidor. Comprueba que la API está en marcha.");
   }
 
-  if (response.status === 401 && token) {
+  if (response.status === 401 && options.redirectOnUnauthorized !== false) {
     clearToken();
-    // Navegacion dura a proposito: apiRequest corre fuera de un componente
-    // o evento de React (no hay useRouter aca), y un reload completo deja
-    // el estado del cliente limpio tras invalidar la sesion.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     if (typeof window !== "undefined") window.location.href = "/login";
   }

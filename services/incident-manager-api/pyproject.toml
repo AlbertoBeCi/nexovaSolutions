@@ -38,6 +38,7 @@ build-backend = "setuptools.build_meta"
 py-modules = [
     "main",
     "config",
+    "auth",
     "db",
     "models",
     "schemas",

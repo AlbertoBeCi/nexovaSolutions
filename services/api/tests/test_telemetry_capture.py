@@ -15,6 +15,7 @@ from security import create_access_token
 def captured(monkeypatch):
     events = []
     telemetry_capture._seen.clear()
+    monkeypatch.setattr("telemetry_capture.get_database_url", lambda: None)
     monkeypatch.setattr("telemetry_capture.receive_events", lambda batch: events.extend(batch.events))
     monkeypatch.setattr("telemetry_core.TELEMETRY_HMAC_KEY_P1", "isolated-capture-test-key")
     return events
@@ -92,12 +93,12 @@ def test_unauthorized_stock_request_records_access_only(anon_client, captured):
     assert captured[0].properties["reason_code"] == "missing_credentials"
 
 
-def test_rejected_create_keeps_422_and_verified_actor_without_database_access(user_client, captured):
+def test_rejected_create_keeps_422_and_verified_actor_without_database_access(operator_client, captured):
     from main import app
     from inventory_database import get_inventory_session
     app.dependency_overrides[get_inventory_session] = lambda: None
     try:
-        response = user_client.post("/inventory/products", json={"name": "Synthetic kit", "sku": "SYN-1", "office": "Valencia", "category": "training_materials", "stock": 10}, headers=app_headers())
+        response = operator_client.post("/inventory/products", json={"name": "Synthetic kit", "sku": "SYN-1", "office": "Valencia", "category": "training_materials", "stock": 10}, headers=app_headers())
     finally:
         app.dependency_overrides.pop(get_inventory_session, None)
     assert response.status_code == 422
@@ -121,11 +122,20 @@ def test_sink_failure_preserves_successful_login(anon_client, auth_headers, user
     assert "private-error" not in result.text
 
 
-def test_analysis_uses_safe_aggregates(user_client, captured, monkeypatch):
+def test_analysis_uses_safe_aggregates(operator_client, captured, monkeypatch):
+    import celery_app as celery_module
+    from types import SimpleNamespace
+
     summary = AnalysisSummary.model_config["json_schema_extra"]["example"]
-    monkeypatch.setattr("routes.incidents.analyze_csv", lambda *_: summary)
-    response = user_client.post("/api/incidents/analyze", files={"file": ("private-name.csv", b"synthetic", "text/csv")}, headers=app_headers())
-    assert response.status_code == 200
+    monkeypatch.setattr(celery_module, "_get_redis_client", lambda: None)
+    monkeypatch.setattr(celery_module.celery_app.conf, "task_always_eager", True)
+    monkeypatch.setattr("tasks.analyze_csv", lambda *_: summary)
+    valid_csv = (
+        b"ticket_id,date,client_company,category,description,agent_id,status,customer_email,satisfaction_score\n"
+        b"1,2026-01-01,Acme,TECHNICAL,Login issue,AGT-01,OPEN,a@acme.com,\n"
+    )
+    response = operator_client.post("/api/incidents/analyze", files={"file": ("private-name.csv", valid_csv, "text/csv")}, headers=app_headers())
+    assert response.status_code == 202
     event = next(e for e in captured if e.event_type == "incident_analysis_completed")
     assert event.properties["total_rows"] == summary["total_records"]
     assert event.properties["invalid_rows"] == summary["invalid_records"]

@@ -2,6 +2,11 @@
 recien creadas, y un TestClient que usa esa BD via override de get_session."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
+import time
 from collections.abc import Generator
 
 import pytest
@@ -9,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+import config
 from db import get_session
 from main import app
 from models import Base
@@ -38,6 +44,18 @@ def db_session(db_engine) -> Generator[Session, None, None]:
         session.close()
 
 
+def make_operator_token(role: str = "manager") -> str:
+    def _b64(data: dict) -> str:
+        raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+    h = _b64({"alg": "HS256", "typ": "JWT"})
+    p = _b64({"sub": "op@nexova.com", "type": "access", "role": role, "exp": int(time.time()) + 3600})
+    sig = hmac.new(config.SECRET_KEY.encode("utf-8"), f"{h}.{p}".encode("ascii"), hashlib.sha256).digest()
+    s = base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii")
+    return f"{h}.{p}.{s}"
+
+
 @pytest.fixture
 def client(db_engine) -> Generator[TestClient, None, None]:
     SessionLocal = sessionmaker(bind=db_engine, autoflush=False, autocommit=False)
@@ -51,12 +69,9 @@ def client(db_engine) -> Generator[TestClient, None, None]:
 
     app.dependency_overrides[get_session] = _override_get_session
     try:
-        # raise_server_exceptions=False: queremos inspeccionar la respuesta
-        # 500 que arma errors.handle_unexpected_error (ver test_api.py), no
-        # que pytest reciba la excepcion original sin envolver. En este
-        # starlette, ese flag solo se puede fijar en el constructor: no
-        # tiene efecto asignarlo despues sobre el cliente ya creado.
-        yield TestClient(app, raise_server_exceptions=False)
+        test_client = TestClient(app, raise_server_exceptions=False)
+        test_client.headers["Authorization"] = f"Bearer {make_operator_token('manager')}"
+        yield test_client
     finally:
         app.dependency_overrides.pop(get_session, None)
 

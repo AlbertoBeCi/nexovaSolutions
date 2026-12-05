@@ -13,7 +13,8 @@ const DEFAULT_LIST_LIMIT = 100;
 
 /** Mismas URLs para precarga y lectura: evita descubrir los datos tras hidratar. */
 export function getCandidateResourceUrls(id: string) {
-  const candidate = `${API_BASE_URL}/records/${id}`;
+  const safeId = encodeURIComponent(id);
+  const candidate = `${API_BASE_URL}/records/${safeId}`;
   return { candidate, notes: `${candidate}/notes` };
 }
 
@@ -213,7 +214,7 @@ export async function createCandidate(data: CandidateInput): Promise<Candidate> 
 
 /** Reemplaza los datos personales/profesionales del candidato (no toca status/stage). */
 export async function updateCandidate(id: string, data: CandidateInput): Promise<Candidate> {
-  const response = await safeFetch(`${API_BASE_URL}/records/${id}`, {
+  const response = await safeFetch(`${API_BASE_URL}/records/${encodeURIComponent(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(toRecordPayload(data)),
@@ -228,7 +229,7 @@ export async function updateCandidateStatusStage(
   id: string,
   data: CandidateStatusStageInput
 ): Promise<Candidate> {
-  const response = await safeFetch(`${API_BASE_URL}/records/${id}`, {
+  const response = await safeFetch(`${API_BASE_URL}/records/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -256,7 +257,7 @@ export async function getCandidateNotes(candidateId: string): Promise<CandidateN
 
 /** Añade una nota interna al candidato. */
 export async function addCandidateNote(candidateId: string, text: string): Promise<CandidateNote> {
-  const response = await safeFetch(`${API_BASE_URL}/records/${candidateId}/notes`, {
+  const response = await safeFetch(`${API_BASE_URL}/records/${encodeURIComponent(candidateId)}/notes`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content: text }),
@@ -271,7 +272,9 @@ export async function addCandidateNote(candidateId: string, text: string): Promi
 
 /** Borra una nota interna del candidato. */
 export async function deleteCandidateNote(candidateId: string, noteId: string): Promise<void> {
-  const response = await safeFetch(`${API_BASE_URL}/records/${candidateId}/notes/${noteId}`, {
+  const response = await safeFetch(
+    `${API_BASE_URL}/records/${encodeURIComponent(candidateId)}/notes/${encodeURIComponent(noteId)}`,
+    {
     method: "DELETE",
   });
 

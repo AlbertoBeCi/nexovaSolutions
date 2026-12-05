@@ -54,7 +54,7 @@ class AssetListItem(StrictSchema):
 
 class AssetEntryCreate(StrictSchema):
     asset_id: int = Field(gt=0)
-    quantity: int = Field(gt=0)
+    quantity: int = Field(gt=0, le=100_000)
     supplier: str = Field(min_length=1, max_length=160)
     office: Office
 
@@ -77,7 +77,7 @@ class AssetEntryResponse(StrictSchema):
 
 class AssetExitCreate(StrictSchema):
     asset_id: int = Field(gt=0)
-    quantity: int = Field(gt=0)
+    quantity: int = Field(gt=0, le=100_000)
     exit_type: ExitType
     assigned_to: str | None = Field(default=None, max_length=160)
     office: Office

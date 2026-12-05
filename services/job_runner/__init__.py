@@ -37,6 +37,12 @@ from sqlalchemy import (
 from sqlalchemy.engine import Connection, Engine, make_url
 
 JOB_STATUSES = ("pending", "processing", "completed", "failed")
+ALLOWED_JOB_TRANSITIONS: dict[str, set[str]] = {
+    "pending": {"processing", "failed"},
+    "processing": {"completed", "failed"},
+    "completed": set(),
+    "failed": set(),
+}
 DEFAULT_JOB_NAME = "nightly_export"
 
 logger = logging.getLogger("services.job_runner")
@@ -260,6 +266,15 @@ def update_job_status(
         updates["error_message"] = error_message or "Unknown error"
 
     with _connection_scope(db, transactional=True) as conn:
+        current_row = conn.execute(
+            select(job_runs_table.c.status).where(job_runs_table.c.id == str(job_id))
+        ).first()
+        if current_row is None:
+            raise LookupError(f"No existe el registro job_runs con id={job_id}")
+        current_status = current_row[0]
+        if status != current_status and status not in ALLOWED_JOB_TRANSITIONS.get(current_status, set()):
+            raise ValueError(f"Transicion invalida de job_runs: {current_status} -> {status}")
+
         result = conn.execute(
             update(job_runs_table)
             .where(job_runs_table.c.id == str(job_id))

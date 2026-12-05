@@ -13,6 +13,7 @@ const ASSET = {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   setToken("session-token");
 });
 
@@ -29,7 +30,8 @@ describe("inventory queries", () => {
     expect(sentUrl(fetchMock).pathname).toBe("/inventory/products");
     expect(sentUrl(fetchMock).searchParams.get("office")).toBe("Valencia");
     expect(fetchMock.mock.calls[0][1].cache).toBe("no-store");
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("Authorization")).toBe("Bearer session-token");
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).has("Authorization")).toBe(false);
   });
 
   it("loads the selected product detail to refresh current stock", async () => {

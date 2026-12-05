@@ -60,6 +60,8 @@ class ProviderCreate(BaseModel):
     monthly_rate: float = Field(
         ...,
         gt=0,
+        le=10_000_000,
+        allow_inf_nan=False,
         description="Coste mensual vigente en la moneda del contrato",
     )
     currency: Literal["EUR", "USD"] = Field(
@@ -141,6 +143,8 @@ class UpdateRateRequest(BaseModel):
     monthly_rate: float = Field(
         ...,
         gt=0,
+        le=10_000_000,
+        allow_inf_nan=False,
         description="Nueva tarifa mensual (debe ser mayor que 0)",
     )
 

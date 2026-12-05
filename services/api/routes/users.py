@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from tinydb import where
 from tinydb.table import Document, Table
 
@@ -23,6 +23,7 @@ from models import (
     UserResponse,
     UserUpdate,
 )
+from rate_limit import enforce_rate_limit
 from response_cache import response_cache
 from security import (
     CurrentUser,
@@ -71,8 +72,13 @@ def _get_user_or_404(table: Table, user_id: int) -> Document:
     ),
 )
 def create_user(
-    payload: UserCreate, users: UsersTable, profiles: ProfilesTable
+    request: Request,
+    payload: UserCreate,
+    users: UsersTable,
+    profiles: ProfilesTable,
 ) -> UserRegistrationResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_rate_limit(f"register:{client_ip}", 20, 15 * 60)
     with users_db_lock:
         if get_user_by_email(users, payload.email) is not None:
             raise HTTPException(status_code=409, detail="Ya existe un usuario con ese email.")

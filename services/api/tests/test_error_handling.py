@@ -5,21 +5,23 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from main import app
+from users_db import get_profiles_table, get_users_table
 
 
-def test_unexpected_error_returns_generic_500_without_leaking_details(monkeypatch):
+def test_unexpected_error_returns_generic_500_without_leaking_details(
+    monkeypatch, users_table, profiles_table, operator_headers
+):
     def _boom(*args, **kwargs):
         raise RuntimeError("detalle interno sensible que no debe llegar al cliente")
 
-    # get_suppliers_table() (dependencia de /suppliers) llama a get_db() por
-    # nombre en el namespace de database.py en cada invocacion: parchear el
-    # atributo del modulo si tiene efecto (a diferencia de parchear
-    # get_suppliers_table directamente, que Depends() ya capturo por
-    # referencia al definir el router, antes de este test).
+    app.dependency_overrides[get_users_table] = lambda: users_table
+    app.dependency_overrides[get_profiles_table] = lambda: profiles_table
     monkeypatch.setattr("database.get_db", _boom)
-    client = TestClient(app, raise_server_exceptions=False)
-
-    response = client.get("/suppliers")
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.get("/suppliers", headers=operator_headers)
+    finally:
+        app.dependency_overrides.clear()
 
     assert response.status_code == 500
     body = response.json()

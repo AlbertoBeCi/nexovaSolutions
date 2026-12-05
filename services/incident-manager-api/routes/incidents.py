@@ -27,12 +27,17 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from auth import require_operator
 from db import get_session
 from errors import ApiError
 from models import Incident
 from schemas import IncidentOut, SummaryOut
 
-router = APIRouter(prefix="/api/incidents", tags=["incidents"])
+router = APIRouter(
+    prefix="/api/incidents",
+    tags=["incidents"],
+    dependencies=[Depends(require_operator)],
+)
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
@@ -90,6 +95,11 @@ def _validate_filters(filters: dict[str, Optional[str]]) -> None:
 )
 def create_incident(session: SessionDep, payload: dict = Body(...)) -> Incident:
     errors = validate_incident(payload)
+    if not errors:
+        if len(payload["title"].strip()) > 200:
+            errors["title"] = "El titulo no puede superar 200 caracteres."
+        if len(payload["description"].strip()) > 4000:
+            errors["description"] = "La descripcion no puede superar 4000 caracteres."
     if errors:
         raise ApiError(
             "validation_error", "Alguno de los campos no es valido.", fields=errors

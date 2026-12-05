@@ -6,7 +6,10 @@ scripts/analyze.py, para que el CSV se pueda subir desde un frontend o
 cualquier cliente HTTP en lugar de ejecutarse por linea de comandos.
 """
 from __future__ import annotations
+
+import re
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -14,10 +17,34 @@ from fastapi.responses import Response
 from analysis import InvalidCsvError, summary_to_csv_bytes, validate_csv_bytes
 from models import ErrorResponse
 from routes.tasks import TaskAcceptedResponse
-from security import get_current_user
-from tasks import analyze_incidents_csv_task, get_last_result_shared, store_upload_payload
+from security import CurrentUser, get_current_operator
+from tasks import (
+    analyze_incidents_csv_task,
+    get_last_result_shared,
+    register_task_owner,
+    store_upload_payload,
+)
 
-router = APIRouter(prefix="/api/incidents", tags=["incidents"])
+router = APIRouter(
+    prefix="/api/incidents",
+    tags=["incidents"],
+    dependencies=[Depends(get_current_operator)],
+)
+
+MAX_CSV_BYTES = 5 * 1024 * 1024
+ALLOWED_CSV_MIMES = {
+    "text/csv",
+    "application/csv",
+    "text/plain",
+    "application/vnd.ms-excel",
+    "application/octet-stream",
+}
+
+
+def _sanitize_filename(filename: str) -> str:
+    base = Path(filename).name
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", base).lstrip("=+-@")
+    return (cleaned or "upload.csv")[:120]
 
 
 @router.post(
@@ -26,19 +53,22 @@ router = APIRouter(prefix="/api/incidents", tags=["incidents"])
     status_code=202,
     summary="Encola el analisis asincrono de un CSV de tickets de soporte",
     description=(
-        "Requiere login. Valida el archivo CSV de entrada, encola el procesamiento "
-        "en Celery y devuelve inmediatamente 202 Accepted con un `task_id` para "
-        "consultar el estado y resultado en GET /tasks/{task_id}."
+        "Requiere rol admin o manager. Valida el archivo CSV de entrada (max 5 MB), "
+        "encola el procesamiento en Celery y devuelve 202 Accepted con un `task_id`."
     ),
     responses={
         400: {
             "model": ErrorResponse,
             "description": "El archivo no se adjunto, no es un CSV o le faltan columnas requeridas.",
         },
+        413: {
+            "model": ErrorResponse,
+            "description": "El archivo supera el limite maximo de 5 MB.",
+        },
     },
-    dependencies=[Depends(get_current_user)],
 )
 async def analyze_incidents(
+    current_user: CurrentUser,
     file: UploadFile = File(..., description="Archivo CSV de tickets de soporte"),
 ) -> TaskAcceptedResponse:
     if not file.filename or not file.filename.lower().endswith(".csv"):
@@ -47,32 +77,53 @@ async def analyze_incidents(
             detail="El archivo debe tener extension .csv.",
         )
 
-    raw_bytes = await file.read()
+    if file.content_type:
+        mime = file.content_type.split(";")[0].strip().lower()
+        if mime not in ALLOWED_CSV_MIMES:
+            raise HTTPException(
+                status_code=400,
+                detail="Tipo MIME no permitido. Sube un archivo CSV valido.",
+            )
+
+    chunks: list[bytes] = []
+    total_size = 0
+    while chunk := await file.read(64 * 1024):
+        total_size += len(chunk)
+        if total_size > MAX_CSV_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="El archivo supera el limite maximo permitido de 5 MB.",
+            )
+        chunks.append(chunk)
+
+    raw_bytes = b"".join(chunks)
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="El archivo esta vacio.")
 
+    if b"\x00" in raw_bytes[:2048]:
+        raise HTTPException(
+            status_code=400,
+            detail="El archivo contiene datos binarios no validos para un CSV.",
+        )
+
     try:
-        # Fast structural check (UTF-8 + required columns) before queuing
         validate_csv_bytes(raw_bytes)
     except InvalidCsvError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    safe_filename = _sanitize_filename(file.filename)
     upload_id = str(uuid.uuid4())
     store_upload_payload(upload_id, raw_bytes)
-    async_result = analyze_incidents_csv_task.delay(upload_id, file.filename)
-    return TaskAcceptedResponse(task_id=str(async_result.id), status="pending")
+    async_result = analyze_incidents_csv_task.delay(upload_id, safe_filename, user_id=current_user.id)
+    task_id = str(async_result.id)
+    register_task_owner(task_id, owner_id=current_user.id, required_role="operator")
+    return TaskAcceptedResponse(task_id=task_id, status="pending")
 
 
 @router.get(
     "/results/export",
     response_model=None,
-    summary="Descarga el ultimo analisis como CSV",
-    description=(
-        "Requiere login. Devuelve, como archivo CSV descargable (una fila por metrica), el "
-        "resumen del ultimo analisis ejecutado con POST /api/incidents/analyze. "
-        "El resultado se guarda en memoria del proceso: se pierde si el "
-        "servicio se reinicia."
-    ),
+    summary="Descarga el ultimo analisis del usuario como CSV",
     responses={
         200: {
             "content": {"text/csv": {}},
@@ -80,13 +131,12 @@ async def analyze_incidents(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Todavia no se ha ejecutado ningun analisis en este proceso.",
+            "description": "Todavia no se ha ejecutado ningun analisis para este usuario.",
         },
     },
-    dependencies=[Depends(get_current_user)],
 )
-async def export_last_result() -> Response:
-    last_result = get_last_result_shared()
+async def export_last_result(current_user: CurrentUser) -> Response:
+    last_result = get_last_result_shared(user_id=current_user.id)
     if last_result is None:
         raise HTTPException(
             status_code=404,

@@ -1,26 +1,16 @@
-"""Telemetry collector: stub sink (no DB) and real persistent endpoint.
-
-The real POST /telemetry/events replaces the stub:
-- Parses the batch loosely (events: list[Any]) so a malformed individual event
-  does not reject the whole batch with a 422.
-- Validates each event individually with TelemetryEvent.model_validate().
-- Inserts all valid events in a single bulk operation into telemetry_events.
-- Returns { "received": N, "stored": M, "rejected": R }.
-
-The frontend TelemetryService only checks the HTTP status code (200), so
-this is 100% backwards-compatible.
-"""
+"""Telemetry collector: validates client events, blocks server-only KPI forgery."""
 from __future__ import annotations
 
 import logging
 from collections.abc import Generator
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session
 
 from inventory_database import get_database_url, get_engine
+from rate_limit import enforce_rate_limit
 from security import CurrentUser
 from telemetry_core import pseudonymize_user, receive_events
 from telemetry_schemas import SCHEMA_VERSION, TelemetryBatch, TelemetryEvent, TelemetryReceipt
@@ -29,6 +19,26 @@ from telemetry_storage import insert_telemetry_events
 logger = logging.getLogger("telemetry")
 
 router = APIRouter(prefix="/telemetry", tags=["telemetry"])
+
+SERVER_ONLY_EVENT_TYPES = frozenset({
+    "inbound_order_created",
+    "outbound_order_created",
+    "stock_threshold_triggered",
+    "kit_cost_variance_detected",
+    "login_succeeded",
+    "login_failed",
+    "session_rejected",
+    "analysis_completed",
+    "http_request",
+})
+
+SERVER_ONLY_PROPERTIES = frozenset({
+    "authority",
+    "environment",
+    "unit_cost",
+    "unit_cost_minor",
+    "total_cost_minor",
+})
 
 
 def get_telemetry_session() -> Generator[Session | None, None, None]:
@@ -42,24 +52,36 @@ def get_telemetry_session() -> Generator[Session | None, None, None]:
 
 
 class _LooseBatch(BaseModel):
-    """Accept events as raw dicts so we can validate each one individually."""
+    """Accept events as raw dicts so we can validate each one individually (capped at 100)."""
     model_config = ConfigDict(extra="forbid")
-    events: list[Any]
+    events: list[Any] = Field(max_length=100)
 
 
 @router.post("/events", response_model=TelemetryReceipt)
 def capture_events(
+    request: Request,
     raw: _LooseBatch,
     session: Session | None = Depends(get_telemetry_session),
 ) -> TelemetryReceipt:
-    """Validate events individually, bulk insert valid ones, return receipt."""
+    """Validate client events individually, strip server-only tags, and bulk insert."""
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_rate_limit(f"telemetry:{client_ip}", 120, 60)
+
     received = len(raw.events)
     rejected = 0
     valid_events: list[TelemetryEvent] = []
 
     for item in raw.events:
         try:
-            valid_events.append(TelemetryEvent.model_validate(item))
+            validated = TelemetryEvent.model_validate(item)
+            if validated.event_type in SERVER_ONLY_EVENT_TYPES:
+                raise ValueError(f"event_type '{validated.event_type}' esta reservado al servidor")
+            sanitized_props = {
+                k: v for k, v in validated.properties.items() if k not in SERVER_ONLY_PROPERTIES
+            }
+            sanitized_props["authority"] = "client"
+            validated = validated.model_copy(update={"properties": sanitized_props})
+            valid_events.append(validated)
         except Exception as exc:
             event_type = item.get("event_type", "?") if isinstance(item, dict) else "?"
             logger.warning("telemetry_event_rejected event_type=%s reason=%s", event_type, exc)

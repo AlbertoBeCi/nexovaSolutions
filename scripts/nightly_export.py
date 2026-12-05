@@ -117,6 +117,12 @@ def _day_bounds_utc(target_date: date) -> tuple[datetime, datetime]:
     return start, end
 
 
+def _neutralize_csv_formula(text_val: str) -> str:
+    if text_val and text_val[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text_val}"
+    return text_val
+
+
 def _serialize_csv_value(column: str, value: Any) -> str:
     if value is None:
         return ""
@@ -124,14 +130,14 @@ def _serialize_csv_value(column: str, value: Any) -> str:
         if isinstance(value, str):
             try:
                 parsed = json.loads(value)
-                return json.dumps(parsed, ensure_ascii=False, sort_keys=True)
+                return _neutralize_csv_formula(json.dumps(parsed, ensure_ascii=False, sort_keys=True))
             except ValueError:
-                return value
-        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+                return _neutralize_csv_formula(value)
+        return _neutralize_csv_formula(json.dumps(value, ensure_ascii=False, sort_keys=True))
     if isinstance(value, datetime):
         dt = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc).isoformat()
-    return str(value)
+    return _neutralize_csv_formula(str(value))
 
 
 def export_telemetry_to_csv(

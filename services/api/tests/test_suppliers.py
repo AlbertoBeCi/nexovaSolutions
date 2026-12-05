@@ -39,14 +39,12 @@ def table(tmp_path):
 
 
 @pytest.fixture
-def client(table, users_table, profiles_table, auth_headers):
-    # /suppliers protege sus mutaciones con get_current_user (AUTH-01): este
-    # cliente autentica por defecto para que los tests existentes no cambien.
+def client(table, users_table, profiles_table, operator_headers):
     app.dependency_overrides[get_suppliers_table] = lambda: table
     app.dependency_overrides[get_users_table] = lambda: users_table
     app.dependency_overrides[get_profiles_table] = lambda: profiles_table
     test_client = TestClient(app)
-    test_client.headers.update(auth_headers)
+    test_client.headers.update(operator_headers)
     yield test_client
     app.dependency_overrides.clear()
 
