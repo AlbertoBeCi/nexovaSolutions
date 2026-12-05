@@ -20,7 +20,6 @@ from celery_app import (
     celery_app,
 )
 from inventory_database import get_database_url, get_engine
-from models import AnalysisSummary
 from telemetry_analysis import (
     auth_failure_rate,
     events_per_day,
@@ -31,35 +30,85 @@ from telemetry_capture import record_analysis
 
 logger = logging.getLogger("nexova.tasks")
 
+_in_memory_uploads: dict[str, bytes] = {}
+_in_memory_task_owners: dict[str, dict[str, Any]] = {}
+_in_memory_last_results: dict[int, dict[str, Any]] = {}
 
-def _persist_last_result_shared(summary: dict[str, Any]) -> dict[str, Any]:
-    """Store last analysis in process memory and Redis (for multi-container export)."""
-    store.set_last_result(summary)
-    persisted = store.get_last_result() or summary
+
+def register_task_owner(
+    task_id: str,
+    owner_id: int,
+    required_role: str = "operator",
+) -> None:
+    """Persist ownership & required role for IDOR enforcement on GET /tasks/{task_id}."""
+    meta = {"owner_id": int(owner_id), "required_role": required_role}
+    _in_memory_task_owners[task_id] = meta
     client = _get_redis_client()
     if client is not None:
         try:
-            client.set(LAST_INCIDENTS_RESULT_KEY, json.dumps(persisted, ensure_ascii=False))
+            client.setex(f"nexova:task_owner:{task_id}", 86400, json.dumps(meta))
+        except Exception as exc:
+            logger.warning("redis_task_owner_set_failed reason=%s", exc)
+
+
+def get_task_owner(task_id: str) -> dict[str, Any] | None:
+    """Retrieve task ownership metadata from Redis or local memory."""
+    client = _get_redis_client()
+    if client is not None:
+        try:
+            raw = client.get(f"nexova:task_owner:{task_id}")
+            if raw:
+                return json.loads(raw)
+        except Exception:
+            pass
+    return _in_memory_task_owners.get(task_id)
+
+
+def _persist_last_result_shared(
+    summary: dict[str, Any],
+    user_id: int | None = None,
+) -> dict[str, Any]:
+    """Store last analysis in user-scoped cache/Redis (avoiding cross-user leakage)."""
+    store.set_last_result(summary)
+    persisted = store.get_last_result() or summary
+    if user_id is not None:
+        _in_memory_last_results[int(user_id)] = persisted
+    redis_key = (
+        f"{LAST_INCIDENTS_RESULT_KEY}:{int(user_id)}"
+        if user_id is not None
+        else LAST_INCIDENTS_RESULT_KEY
+    )
+    client = _get_redis_client()
+    if client is not None:
+        try:
+            client.set(redis_key, json.dumps(persisted, ensure_ascii=False))
         except Exception as exc:
             logger.warning("redis_last_result_set_failed reason=%s", exc)
     return persisted
 
 
-def get_last_result_shared() -> dict[str, Any] | None:
-    """Retrieve last analysis from Redis (if available) or local process memory."""
+def get_last_result_shared(user_id: int | None = None) -> dict[str, Any] | None:
+    """Retrieve last analysis scoped to `user_id` when provided."""
+    redis_key = (
+        f"{LAST_INCIDENTS_RESULT_KEY}:{int(user_id)}"
+        if user_id is not None
+        else LAST_INCIDENTS_RESULT_KEY
+    )
     client = _get_redis_client()
     if client is not None:
         try:
-            raw = client.get(LAST_INCIDENTS_RESULT_KEY)
+            raw = client.get(redis_key)
             if raw:
                 return json.loads(raw)
         except Exception:
             pass
+    if user_id is not None:
+        return _in_memory_last_results.get(int(user_id))
     return store.get_last_result()
 
 
 def store_upload_payload(upload_id: str, raw_bytes: bytes) -> None:
-    """Store raw CSV bytes by reference (Redis or shared /data/uploads) so queue messages stay lightweight."""
+    """Store raw CSV bytes by reference (Redis or process memory) so queue stays lightweight."""
     client = _get_redis_client()
     if client is not None:
         try:
@@ -85,7 +134,15 @@ def load_upload_payload(upload_id: str) -> bytes:
     raise FileNotFoundError(f"No se encontro el payload para upload_id={upload_id}")
 
 
-_in_memory_uploads: dict[str, bytes] = {}
+def evict_upload_payload(upload_id: str) -> None:
+    """Free upload bytes after task completion or final failure."""
+    _in_memory_uploads.pop(upload_id, None)
+    client = _get_redis_client()
+    if client is not None:
+        try:
+            client.delete(f"nexova:uploads:{upload_id}")
+        except Exception:
+            pass
 
 
 @celery_app.task(
@@ -98,19 +155,22 @@ def analyze_incidents_csv_task(
     self,
     upload_id: str,
     filename: str,
+    user_id: int | None = None,
 ) -> dict[str, Any]:
     """Analyze a support-tickets CSV batch asynchronously using only its `upload_id` reference."""
     started_at = perf_counter()
     try:
         raw_bytes = load_upload_payload(upload_id)
         summary = analyze_csv(raw_bytes, filename)
-        persisted = _persist_last_result_shared(summary)
+        persisted = _persist_last_result_shared(summary, user_id=user_id)
         record_analysis(persisted, started_at)
+        evict_upload_payload(upload_id)
         return persisted
     except Exception as exc:
         if self.request.retries < self.max_retries:
             backoff_seconds = 0 if celery_app.conf.task_always_eager else 2 ** (self.request.retries + 1)
             raise self.retry(exc=exc, countdown=backoff_seconds)
+        evict_upload_payload(upload_id)
         raise
 
 

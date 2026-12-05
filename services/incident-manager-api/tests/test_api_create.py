@@ -95,15 +95,30 @@ def test_create_accepts_single_character_title_and_description(
     assert response.status_code == 201
 
 
-def test_create_accepts_very_long_text(client: TestClient, valid_payload: dict):
-    # Comportamiento actual: no hay limite de longitud en title/description.
+def test_create_rejects_excessively_long_text(client: TestClient, valid_payload: dict):
     long_text = "x" * 10_000
     payload = {**valid_payload, "title": long_text, "description": long_text}
 
     response = client.post("/api/incidents", json=payload)
 
-    assert response.status_code == 201
-    assert response.json()["title"] == long_text
+    assert response.status_code == 400
+    body = response.json()
+    assert "title" in body["error"]["fields"]
+    assert "description" in body["error"]["fields"]
+
+
+def test_unauthenticated_and_non_operator_requests_are_rejected(client: TestClient, valid_payload: dict):
+    from tests.conftest import make_operator_token
+
+    original = client.headers.pop("Authorization", None)
+    assert client.post("/api/incidents", json=valid_payload).status_code == 401
+    assert client.get("/api/incidents").status_code == 401
+
+    client.headers["Authorization"] = f"Bearer {make_operator_token('user')}"
+    assert client.post("/api/incidents", json=valid_payload).status_code == 403
+    assert client.get("/api/incidents").status_code == 403
+    if original is not None:
+        client.headers["Authorization"] = original
 
 
 def test_create_ignores_unknown_keys(client: TestClient, valid_payload: dict):

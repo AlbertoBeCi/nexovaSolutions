@@ -42,11 +42,21 @@ def analyze_csv(raw_bytes: bytes, source_filename: str) -> dict:
     return build_summary(df, source_filename)
 
 
+def _sanitize_csv_cell(value: object) -> object:
+    """Neutraliza prefijos de formula en exportaciones CSV (CSV Formula Injection)."""
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
+
+
 def summary_to_csv_bytes(summary: dict) -> bytes:
     """Resumen (con o sin 'analyzed_at') -> bytes de un CSV de una fila por metrica."""
     import pandas as pd
 
-    rows = summary_to_csv_rows(summary)
+    rows = [
+        (_sanitize_csv_cell(metric), _sanitize_csv_cell(val))
+        for metric, val in summary_to_csv_rows(summary)
+    ]
     buffer = io.StringIO()
     pd.DataFrame(rows, columns=["metric", "value"], dtype=object).to_csv(buffer, index=False)
     return buffer.getvalue().encode("utf-8")

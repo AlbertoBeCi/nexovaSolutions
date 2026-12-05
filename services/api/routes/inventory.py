@@ -25,14 +25,14 @@ from inventory_schemas import (
 )
 from models import UserInDB
 from response_cache import response_cache
-from security import get_current_user
+from security import get_current_operator, get_current_user
 from users_db import ProfilesTable, UsersTable, users_db_lock
 from telemetry_inventory import prepare_inbound, prepare_outbound, publish
 
 router = APIRouter(
     prefix="/inventory",
     tags=["inventory"],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_operator)],
 )
 InventorySession = Annotated[Session, Depends(get_inventory_session)]
 CurrentUser = Annotated[UserInDB, Depends(get_current_user)]

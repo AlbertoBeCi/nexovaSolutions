@@ -84,8 +84,8 @@ def analyze(client, rows: list[dict], filename: str = "tickets.csv", **kwargs):
 # ─── Camino feliz ───────────────────────────────────────────────────────
 
 
-def test_valid_csv_counts_all_records_as_valid(user_client):
-    response = analyze(user_client, [row(ticket_id="1"), row(ticket_id="2", category="BILLING")])
+def test_valid_csv_counts_all_records_as_valid(operator_client):
+    response = analyze(operator_client, [row(ticket_id="1"), row(ticket_id="2", category="BILLING")])
 
     assert response.status_code == 200
     body = response.json()
@@ -94,15 +94,15 @@ def test_valid_csv_counts_all_records_as_valid(user_client):
     assert all(count == 0 for count in body["invalid_breakdown"].values())
 
 
-def test_summary_never_exposes_row_data(user_client):
-    body = analyze(user_client, [row()]).json()
+def test_summary_never_exposes_row_data(operator_client):
+    body = analyze(operator_client, [row()]).json()
 
     text = str(body)
     assert "user@acme.com" not in text
     assert "Acme Corp" not in text
 
 
-def test_categories_and_statuses_are_counted_with_percentages(user_client):
+def test_categories_and_statuses_are_counted_with_percentages(operator_client):
     rows = [
         row(category="TECHNICAL", status="OPEN"),
         row(category="TECHNICAL", status="OPEN"),
@@ -110,7 +110,7 @@ def test_categories_and_statuses_are_counted_with_percentages(user_client):
         row(category="ACCESS", status="CLOSED", satisfaction_score="4"),
     ]
 
-    body = analyze(user_client, rows).json()
+    body = analyze(operator_client, rows).json()
 
     assert body["categories"]["TECHNICAL"] == {"count": 2, "percentage": 50.0}
     assert body["categories"]["BILLING"] == {"count": 1, "percentage": 25.0}
@@ -120,7 +120,7 @@ def test_categories_and_statuses_are_counted_with_percentages(user_client):
     assert set(body["categories"]) == {"TECHNICAL", "BILLING", "ACCESS", "HR_QUERY", "COMPLAINT"}
 
 
-def test_satisfaction_index_averages_closed_tickets_with_score(user_client):
+def test_satisfaction_index_averages_closed_tickets_with_score(operator_client):
     rows = [
         row(status="CLOSED", satisfaction_score="5"),
         row(status="CLOSED", satisfaction_score="3"),
@@ -128,7 +128,7 @@ def test_satisfaction_index_averages_closed_tickets_with_score(user_client):
         row(status="OPEN"),
     ]
 
-    satisfaction = analyze(user_client, rows).json()["satisfaction"]
+    satisfaction = analyze(operator_client, rows).json()["satisfaction"]
 
     assert satisfaction["closed_tickets"] == 3
     assert satisfaction["scored_tickets"] == 3
@@ -136,26 +136,26 @@ def test_satisfaction_index_averages_closed_tickets_with_score(user_client):
     assert satisfaction["distribution"] == {"1": 0, "2": 0, "3": 2, "4": 0, "5": 1}
 
 
-def test_invalid_rows_are_excluded_from_breakdowns(user_client):
+def test_invalid_rows_are_excluded_from_breakdowns(operator_client):
     rows = [row(), row(category="NOPE")]
 
-    body = analyze(user_client, rows).json()
+    body = analyze(operator_client, rows).json()
 
     assert body["valid_records"] == 1
     assert body["categories"]["TECHNICAL"]["count"] == 1
     assert body["categories"]["TECHNICAL"]["percentage"] == 100.0
 
 
-def test_second_analysis_replaces_the_first(user_client):
-    analyze(user_client, [row()], filename="primero.csv")
-    analyze(user_client, [row(), row()], filename="segundo.csv")
+def test_second_analysis_replaces_the_first(operator_client):
+    analyze(operator_client, [row()], filename="primero.csv")
+    analyze(operator_client, [row(), row()], filename="segundo.csv")
 
     assert store.get_last_result()["source_file"] == "segundo.csv"
     assert store.get_last_result()["total_records"] == 2
 
 
-def test_analysis_sets_analyzed_at(user_client):
-    assert analyze(user_client, [row()]).json()["analyzed_at"]
+def test_analysis_sets_analyzed_at(operator_client):
+    assert analyze(operator_client, [row()]).json()["analyzed_at"]
 
 
 # ─── Las 7 reglas de invalidez y sus limites ────────────────────────────
@@ -184,8 +184,8 @@ def test_analysis_sets_analyzed_at(user_client):
     ("score_out_of_range", row(status="CLOSED", satisfaction_score="-1")),
     ("score_out_of_range", row(status="OPEN", satisfaction_score="9")),
 ])
-def test_each_rule_flags_its_bad_row(user_client, rule: str, bad_row: dict):
-    body = analyze(user_client, [bad_row]).json()
+def test_each_rule_flags_its_bad_row(operator_client, rule: str, bad_row: dict):
+    body = analyze(operator_client, [bad_row]).json()
 
     assert body["invalid_records"] == 1
     assert body["valid_records"] == 0
@@ -204,16 +204,16 @@ def test_each_rule_flags_its_bad_row(user_client, rule: str, bad_row: dict):
     row(category=" BILLING "),                              # category con espacios
     row(client_company=" X "),
 ])
-def test_boundary_rows_are_valid(user_client, good_row: dict):
-    body = analyze(user_client, [good_row]).json()
+def test_boundary_rows_are_valid(operator_client, good_row: dict):
+    body = analyze(operator_client, [good_row]).json()
 
     assert body["invalid_records"] == 0, body["invalid_breakdown"]
 
 
-def test_a_row_can_break_several_rules_and_counts_once_as_invalid(user_client):
+def test_a_row_can_break_several_rules_and_counts_once_as_invalid(operator_client):
     bad = row(client_company="", category="NOPE", agent_id="x", customer_email="x")
 
-    body = analyze(user_client, [bad]).json()
+    body = analyze(operator_client, [bad]).json()
 
     assert body["invalid_records"] == 1
     breakdown = body["invalid_breakdown"]
@@ -221,8 +221,8 @@ def test_a_row_can_break_several_rules_and_counts_once_as_invalid(user_client):
     assert breakdown["invalid_agent_id"] == breakdown["invalid_email"] == 1
 
 
-def test_header_only_csv_gives_zero_records(user_client):
-    body = analyze(user_client, []).json()
+def test_header_only_csv_gives_zero_records(operator_client):
+    body = analyze(operator_client, []).json()
 
     assert body["total_records"] == 0
     assert body["valid_records"] == 0
@@ -230,54 +230,54 @@ def test_header_only_csv_gives_zero_records(user_client):
     assert all(group["percentage"] == 0.0 for group in body["categories"].values())
 
 
-def test_csv_with_bom_and_crlf_line_endings_is_parsed(user_client):
+def test_csv_with_bom_and_crlf_line_endings_is_parsed(operator_client):
     content = b"\xef\xbb\xbf" + make_csv([row()]).replace(b"\n", b"\r\n")
 
-    body = analyze(user_client, [], content=content).json()
+    body = analyze(operator_client, [], content=content).json()
 
     assert body["total_records"] == 1
     assert body["valid_records"] == 1
 
 
-def test_extra_columns_are_ignored(user_client):
+def test_extra_columns_are_ignored(operator_client):
     content = make_csv([{**row(), "extra": "x"}], columns=[*COLUMNS, "extra"])
 
-    assert analyze(user_client, [], content=content).json()["valid_records"] == 1
+    assert analyze(operator_client, [], content=content).json()["valid_records"] == 1
 
 
 # ─── Errores de entrada ─────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("filename", ["tickets.txt", "tickets", "tickets.csv.bak", "csv"])
-def test_rejects_files_without_csv_extension(user_client, filename: str):
-    response = analyze(user_client, [row()], filename=filename)
+def test_rejects_files_without_csv_extension(operator_client, filename: str):
+    response = analyze(operator_client, [row()], filename=filename)
 
     assert response.status_code == 400
     assert response.json()["detail"] == "El archivo debe tener extension .csv."
 
 
 @pytest.mark.parametrize("filename", ["tickets.CSV", "Tickets.Csv"])
-def test_extension_check_is_case_insensitive(user_client, filename: str):
-    assert analyze(user_client, [row()], filename=filename).status_code == 200
+def test_extension_check_is_case_insensitive(operator_client, filename: str):
+    assert analyze(operator_client, [row()], filename=filename).status_code == 200
 
 
-def test_rejects_empty_file(user_client):
-    response = analyze(user_client, [], content=b"")
+def test_rejects_empty_file(operator_client):
+    response = analyze(operator_client, [], content=b"")
 
     assert response.status_code == 400
     assert response.json()["detail"] == "El archivo esta vacio."
 
 
-def test_rejects_non_utf8_file(user_client):
-    response = analyze(user_client, [], content=b"\xff\xfe\x00bad")
+def test_rejects_non_utf8_file(operator_client):
+    response = analyze(operator_client, [], content=b"\xff\xfe\x00bad")
 
     assert response.status_code == 400
 
 
-def test_rejects_csv_missing_required_columns(user_client):
+def test_rejects_csv_missing_required_columns(operator_client):
     content = make_csv([row()], columns=["ticket_id", "date"])
 
-    response = analyze(user_client, [], content=content)
+    response = analyze(operator_client, [], content=content)
 
     assert response.status_code == 400
     detail = response.json()["detail"]
@@ -286,10 +286,10 @@ def test_rejects_csv_missing_required_columns(user_client):
     assert "ticket_id" not in detail
 
 
-def test_failed_analysis_does_not_overwrite_the_last_result(user_client):
-    analyze(user_client, [row()], filename="bueno.csv")
+def test_failed_analysis_does_not_overwrite_the_last_result(operator_client):
+    analyze(operator_client, [row()], filename="bueno.csv")
 
-    analyze(user_client, [], content=b"")
+    analyze(operator_client, [], content=b"")
 
     assert store.get_last_result()["source_file"] == "bueno.csv"
 
@@ -307,17 +307,17 @@ def test_analyze_rejects_invalid_token(anon_client):
 # ─── Exportacion ────────────────────────────────────────────────────────
 
 
-def test_export_without_previous_analysis_returns_404(user_client):
-    response = user_client.get("/api/incidents/results/export")
+def test_export_without_previous_analysis_returns_404(operator_client):
+    response = operator_client.get("/api/incidents/results/export")
 
     assert response.status_code == 404
     assert "No hay ningun analisis previo" in response.json()["detail"]
 
 
-def test_export_contains_one_row_per_metric_of_the_last_analysis(user_client):
-    analyze(user_client, [row(), row(category="NOPE")], filename="a.csv")
+def test_export_contains_one_row_per_metric_of_the_last_analysis(operator_client):
+    analyze(operator_client, [row(), row(category="NOPE")], filename="a.csv")
 
-    exported = user_client.get("/api/incidents/results/export").content
+    exported = operator_client.get("/api/incidents/results/export").content
 
     assert exported == summary_to_csv_bytes(store.get_last_result())
     metrics = dict(list(csv.reader(io.StringIO(exported.decode())))[1:])
@@ -327,11 +327,11 @@ def test_export_contains_one_row_per_metric_of_the_last_analysis(user_client):
     assert metrics["rule_invalid_category"] == "1"
 
 
-def test_export_reflects_only_the_latest_analysis(user_client):
-    analyze(user_client, [row()], filename="viejo.csv")
-    analyze(user_client, [row(), row()], filename="nuevo.csv")
+def test_export_reflects_only_the_latest_analysis(operator_client):
+    analyze(operator_client, [row()], filename="viejo.csv")
+    analyze(operator_client, [row(), row()], filename="nuevo.csv")
 
-    text = user_client.get("/api/incidents/results/export").text
+    text = operator_client.get("/api/incidents/results/export").text
 
     assert "nuevo.csv" in text
     assert "viejo.csv" not in text
@@ -339,13 +339,13 @@ def test_export_reflects_only_the_latest_analysis(user_client):
 
 
 
-def test_export_requires_login(user_client):
+def test_export_requires_login(operator_client):
     # Bug detectado por la bateria: antes la exportacion era publica aunque
     # `analyze` exigiera login, y cualquiera podia descargar el ultimo analisis.
-    analyze(user_client, [row()], filename="secreto.csv")
-    user_client.headers.pop("Authorization")
+    analyze(operator_client, [row()], filename="secreto.csv")
+    operator_client.headers.pop("Authorization")
 
-    response = user_client.get("/api/incidents/results/export")
+    response = operator_client.get("/api/incidents/results/export")
 
     assert response.status_code == 401
     assert "secreto.csv" not in response.text

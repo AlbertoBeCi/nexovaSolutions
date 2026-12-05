@@ -10,7 +10,10 @@ import { emptyResponse, jsonResponse, mockFetch, textResponse } from "./helpers"
 const translate: TranslateIssue = (issue) => `T:${issue.type}`;
 const FALLBACK = "Mensaje por defecto";
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
 afterEach(() => jest.restoreAllMocks());
 
 describe("extractErrorMessage", () => {
@@ -72,21 +75,23 @@ describe("apiRequest", () => {
     expect(await response.json()).toEqual({ ok: true });
   });
 
-  it("adjunta el token guardado como Bearer", async () => {
+  it("envia credenciales por cookie HttpOnly y no usa Authorization Bearer", async () => {
     setToken("tok123");
     const fetchMock = mockFetch(jsonResponse(200, {}));
 
     await apiRequest("/x", { method: "GET" }, FALLBACK, translate);
 
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
     const headers = fetchMock.mock.calls[0][1].headers as Headers;
-    expect(headers.get("Authorization")).toBe("Bearer tok123");
+    expect(headers.has("Authorization")).toBe(false);
   });
 
-  it("no envía Authorization si no hay token", async () => {
+  it("incluye credentials include aunque no haya hint local", async () => {
     const fetchMock = mockFetch(jsonResponse(200, {}));
 
     await apiRequest("/x", { method: "GET" }, FALLBACK, translate);
 
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
     expect((fetchMock.mock.calls[0][1].headers as Headers).has("Authorization")).toBe(false);
   });
 
@@ -98,7 +103,7 @@ describe("apiRequest", () => {
 
     const headers = fetchMock.mock.calls[0][1].headers as Headers;
     expect(headers.get("X-Test")).toBe("1");
-    expect(headers.get("Authorization")).toBe("Bearer tok");
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
   });
 
   it("convierte un fallo de red en un error legible en español", async () => {
@@ -141,24 +146,24 @@ describe("apiRequest", () => {
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("navigation") }));
     });
 
-    it("sin token: propaga el error sin tocar la sesión ni redirigir", async () => {
+    it("con redirectOnUnauthorized=false: propaga el error sin redirigir", async () => {
       const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
       mockFetch(jsonResponse(401, { detail: "Email o contraseña incorrectos." }));
 
-      await expect(apiRequest("/x", {}, FALLBACK, translate)).rejects.toThrow(
-        "Email o contraseña incorrectos."
-      );
+      await expect(
+        apiRequest("/x", {}, FALLBACK, translate, { redirectOnUnauthorized: false })
+      ).rejects.toThrow("Email o contraseña incorrectos.");
 
       expect(consoleError).not.toHaveBeenCalled();
     });
 
-    it("otros errores con token no cierran la sesión", async () => {
+    it("otros errores con sesion no cierran la sesión", async () => {
       setToken("vigente");
       mockFetch(jsonResponse(403, { detail: "Prohibido." }));
 
       await expect(apiRequest("/x", {}, FALLBACK, translate)).rejects.toThrow("Prohibido.");
 
-      expect(getToken()).toBe("vigente");
+      expect(getToken()).toBe("1");
     });
   });
 });

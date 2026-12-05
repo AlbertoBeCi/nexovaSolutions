@@ -24,9 +24,13 @@ from models import (
     UpdateRateRequest,
     UpdateStatusRequest,
 )
-from security import get_current_user
+from security import get_current_operator
 
-router = APIRouter(prefix="/suppliers", tags=["suppliers"])
+router = APIRouter(
+    prefix="/suppliers",
+    tags=["suppliers"],
+    dependencies=[Depends(get_current_operator)],
+)
 
 SuppliersTable = Annotated[Table, Depends(get_suppliers_table)]
 
@@ -68,11 +72,10 @@ def _update_or_404(table: Table, supplier_id: int, fields: dict) -> ProviderResp
     status_code=201,
     summary="Registra un proveedor",
     description=(
-        "Requiere login. Valida el payload (tarifa > 0, al menos una categoria, "
+        "Requiere rol admin o manager. Valida el payload (tarifa > 0, al menos una categoria, "
         "moneda coherente con el pais) y lo guarda en TinyDB. Devuelve el "
         "registro con su id y updated_at asignados por el sistema."
     ),
-    dependencies=[Depends(get_current_user)],
 )
 def create_supplier(provider: ProviderCreate, table: SuppliersTable) -> ProviderResponse:
     record = {**provider.model_dump(mode="json"), "updated_at": utc_now_iso()}
@@ -122,9 +125,8 @@ def get_supplier(supplier_id: int, table: SuppliersTable) -> ProviderResponse:
     "/{supplier_id}/rate",
     response_model=ProviderResponse,
     summary="Actualiza la tarifa mensual",
-    description="Requiere login. La nueva tarifa debe ser mayor que 0. Actualiza updated_at.",
+    description="Requiere rol admin o manager. La nueva tarifa debe ser mayor que 0. Actualiza updated_at.",
     responses=NOT_FOUND_RESPONSE,
-    dependencies=[Depends(get_current_user)],
 )
 def update_supplier_rate(
     supplier_id: int, body: UpdateRateRequest, table: SuppliersTable
@@ -136,9 +138,8 @@ def update_supplier_rate(
     "/{supplier_id}/status",
     response_model=ProviderResponse,
     summary="Activa o suspende un proveedor",
-    description="Requiere login.",
+    description="Requiere rol admin o manager.",
     responses=NOT_FOUND_RESPONSE,
-    dependencies=[Depends(get_current_user)],
 )
 def update_supplier_status(
     supplier_id: int, body: UpdateStatusRequest, table: SuppliersTable
@@ -152,9 +153,8 @@ def update_supplier_status(
     status_code=204,
     response_class=Response,
     summary="Elimina un proveedor",
-    description="Requiere login.",
+    description="Requiere rol admin o manager.",
     responses=NOT_FOUND_RESPONSE,
-    dependencies=[Depends(get_current_user)],
 )
 def delete_supplier(supplier_id: int, table: SuppliersTable) -> Response:
     with db_lock:

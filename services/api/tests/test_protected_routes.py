@@ -60,32 +60,38 @@ def test_mutations_require_login(client):
     assert upload.status_code == 401
 
 
-def test_mutations_succeed_with_valid_token(client, auth_headers):
-    created = client.post("/suppliers", json=VALID_SUPPLIER, headers=auth_headers)
+def test_mutations_succeed_with_valid_token(client, operator_headers, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "routes.incidents.analyze_incidents_csv_task.delay",
+        lambda *_a, **_kw: SimpleNamespace(id="task-protected-1"),
+    )
+    created = client.post("/suppliers", json=VALID_SUPPLIER, headers=operator_headers)
     assert created.status_code == 201, created.text
     supplier_id = created.json()["id"]
 
     rate = client.patch(
-        f"/suppliers/{supplier_id}/rate", json={"monthly_rate": 600.0}, headers=auth_headers
+        f"/suppliers/{supplier_id}/rate", json={"monthly_rate": 600.0}, headers=operator_headers
     )
     assert rate.status_code == 200
 
     status = client.patch(
-        f"/suppliers/{supplier_id}/status", json={"status": "suspended"}, headers=auth_headers
+        f"/suppliers/{supplier_id}/status", json={"status": "suspended"}, headers=operator_headers
     )
     assert status.status_code == 200
 
-    deleted = client.delete(f"/suppliers/{supplier_id}", headers=auth_headers)
+    deleted = client.delete(f"/suppliers/{supplier_id}", headers=operator_headers)
     assert deleted.status_code == 204
 
     upload = client.post(
         "/api/incidents/analyze",
         files={"file": ("tickets.csv", VALID_CSV, "text/csv")},
-        headers=auth_headers,
+        headers=operator_headers,
     )
-    assert upload.status_code == 200
+    assert upload.status_code == 202
 
 
-def test_reads_stay_public(client):
-    assert client.get("/suppliers").status_code == 200
-    assert client.get("/suppliers/999").status_code == 404
+def test_reads_require_auth(client):
+    assert client.get("/suppliers").status_code == 401
+    assert client.get("/suppliers/999").status_code == 401

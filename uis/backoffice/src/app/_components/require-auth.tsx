@@ -1,19 +1,19 @@
-/** Client guard for pages that need an active Nexova session. */
+/** Client guard for pages that need an active Nexova session (verified via HttpOnly cookie). */
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import { ApiRequestError } from "../../lib/api-client";
 import { getLoginHref } from "../../lib/auth-navigation";
 import { getCurrentUser } from "../../lib/auth-api";
-import { clearToken, getToken, subscribeToken } from "../../lib/auth-storage";
+import { clearToken } from "../../lib/auth-storage";
 import { markTelemetryAuthReady } from "../../services/telemetry-context";
 import type { User } from "../../types/auth";
 
 type AuthResult =
-  | { token: string; status: "ready"; user: User }
-  | { token: string; status: "error"; message: string };
+  | { status: "ready"; user: User }
+  | { status: "error"; message: string };
 
 export function RequireAuth({
   children,
@@ -22,21 +22,14 @@ export function RequireAuth({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const token = useSyncExternalStore(subscribeToken, getToken, () => null);
   const [authResult, setAuthResult] = useState<AuthResult | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
-    if (!token) {
-      const returnTo = `${pathname}${window.location.search}`;
-      router.replace(getLoginHref(returnTo));
-      return;
-    }
-
     let cancelled = false;
     getCurrentUser()
       .then((user) => {
-        if (!cancelled) setAuthResult({ token, status: "ready", user });
+        if (!cancelled) setAuthResult({ status: "ready", user });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -46,7 +39,6 @@ export function RequireAuth({
           return;
         }
         setAuthResult({
-          token,
           status: "error",
           message:
             error instanceof Error
@@ -58,14 +50,14 @@ export function RequireAuth({
     return () => {
       cancelled = true;
     };
-  }, [pathname, retryKey, router, token]);
+  }, [pathname, retryKey, router]);
 
   useEffect(() => {
-    if (authResult?.status === "ready" && authResult.token === token) markTelemetryAuthReady(pathname);
+    if (authResult?.status === "ready") markTelemetryAuthReady(pathname);
     return () => markTelemetryAuthReady(false);
-  }, [authResult, pathname, token]);
+  }, [authResult, pathname]);
 
-  if (!token || !authResult || authResult.token !== token) {
+  if (!authResult) {
     return (
       <main className="flex min-h-[50vh] items-center justify-center px-4 py-10">
         <p className="text-sm text-zinc-500 dark:text-zinc-400">Comprobando sesión…</p>

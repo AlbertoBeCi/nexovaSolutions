@@ -134,7 +134,10 @@ function kindFromCode(code: string): IncidentsApiErrorKind {
 async function incidentsApiRequest(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${INCIDENTS_API_URL}${path}`, init);
+    response = await fetch(`${INCIDENTS_API_URL}${path}`, {
+      ...init,
+      credentials: "include",
+    });
   } catch {
     throw new IncidentsApiError(
       "network",

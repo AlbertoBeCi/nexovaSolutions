@@ -24,7 +24,8 @@ STRONG_NEW_PASSWORD = "NuevaClave123"
 
 
 @pytest.fixture
-def client(users_table, profiles_table):
+def client(users_table, profiles_table, monkeypatch):
+    monkeypatch.setattr("routes.auth.ALLOW_CONSOLE_RESET_TOKEN_LOG", True)
     app.dependency_overrides[get_users_table] = lambda: users_table
     app.dependency_overrides[get_profiles_table] = lambda: profiles_table
     yield TestClient(app)
@@ -75,6 +76,7 @@ def test_forgot_password_never_logs_token_in_production(client, caplog, monkeypa
     de forgot-password no debe dejar un token de reset (reseteable a
     contrasena) en texto plano en los logs del servidor."""
     monkeypatch.setattr("routes.auth.ENVIRONMENT", "production")
+    monkeypatch.setattr("routes.auth.ALLOW_CONSOLE_RESET_TOKEN_LOG", False)
     register(client)
 
     with caplog.at_level(logging.INFO, logger="auth"):
@@ -247,6 +249,7 @@ def test_change_password_success_returns_new_token_and_old_one_stops_working(cli
     new_token = response.json()["access_token"]
     assert new_token != old_token
 
+    client.cookies.clear()
     assert client.get("/auth/me", headers=headers).status_code == 401
     assert client.get("/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
 

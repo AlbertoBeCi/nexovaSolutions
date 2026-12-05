@@ -6,6 +6,7 @@ from collections.abc import Generator
 from functools import lru_cache
 
 from fastapi import HTTPException
+from sqlalchemy import text
 from sqlalchemy.engine import Engine, make_url
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -33,7 +34,28 @@ def get_engine() -> Engine:
 
 def init_inventory_db() -> None:
     if get_database_url():
-        SQLModel.metadata.create_all(get_engine())
+        engine = get_engine()
+        SQLModel.metadata.create_all(engine)
+        if engine.dialect.name == "postgresql":
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    ALTER TABLE IF EXISTS public.assets ENABLE ROW LEVEL SECURITY;
+                    ALTER TABLE IF EXISTS public.asset_entries ENABLE ROW LEVEL SECURITY;
+                    ALTER TABLE IF EXISTS public.asset_exits ENABLE ROW LEVEL SECURITY;
+                    REVOKE ALL PRIVILEGES ON TABLE public.assets, public.asset_entries, public.asset_exits FROM PUBLIC;
+                    DO $$
+                    DECLARE role_name text;
+                    BEGIN
+                        FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+                            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+                                EXECUTE format(
+                                    'REVOKE ALL PRIVILEGES ON TABLE public.assets, public.asset_entries, public.asset_exits FROM %I',
+                                    role_name
+                                );
+                            END IF;
+                        END LOOP;
+                    END $$;
+                """))
 
 
 def get_inventory_session() -> Generator[Session, None, None]:

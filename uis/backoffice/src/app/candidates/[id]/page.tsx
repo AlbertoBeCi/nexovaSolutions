@@ -26,6 +26,16 @@ const LazyCandidateNotesPanel = dynamic(
   }
 );
 
+function toSafeHttpUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function formatDate(date: Date): string {
   return date.toLocaleDateString("es-ES", { year: "numeric", month: "long", day: "numeric" });
 }
@@ -200,9 +210,9 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
                   LinkedIn
                 </dt>
                 <dd className="mt-1 text-sm">
-                  {loaded.candidate.linkedinUrl ? (
+                  {toSafeHttpUrl(loaded.candidate.linkedinUrl) ? (
                     <a
-                      href={loaded.candidate.linkedinUrl}
+                      href={toSafeHttpUrl(loaded.candidate.linkedinUrl)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-medium text-blue-600 hover:underline dark:text-blue-400"
@@ -220,9 +230,9 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
                   CV
                 </dt>
                 <dd className="mt-1 text-sm">
-                  {loaded.candidate.resumeUrl ? (
+                  {toSafeHttpUrl(loaded.candidate.resumeUrl) ? (
                     <a
-                      href={loaded.candidate.resumeUrl}
+                      href={toSafeHttpUrl(loaded.candidate.resumeUrl)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-medium text-blue-600 hover:underline dark:text-blue-400"

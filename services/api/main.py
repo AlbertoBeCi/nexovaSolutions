@@ -22,6 +22,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from config import ENVIRONMENT
 from inventory_database import get_database_url, get_engine, init_inventory_db
 from telemetry_storage import init_telemetry_db
 from telemetry_capture import TelemetryRequestMiddleware
@@ -56,6 +57,8 @@ async def lifespan(app: FastAPI):
     yield
 
 
+_IS_PROD = ENVIRONMENT == "production"
+
 app = FastAPI(
     title="Nexova API",
     description=(
@@ -68,17 +71,29 @@ app = FastAPI(
     ),
     version="1.2.0",
     lifespan=lifespan,
+    docs_url=None if _IS_PROD else "/docs",
+    redoc_url=None if _IS_PROD else "/redoc",
+    openapi_url=None if _IS_PROD else "/openapi.json",
 )
+
+_CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
+    if origin.strip() and origin.strip() != "*"
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        origin.strip()
-        for origin in os.environ.get("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
-        if origin.strip()
-    ],
+    allow_origins=_CORS_ORIGINS,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["*"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Request-ID",
+        "X-Nexova-App",
+        "X-Telemetry-Session-ID",
+    ],
     expose_headers=["X-Request-ID"],
 )
 app.add_middleware(TelemetryRequestMiddleware)
@@ -93,6 +108,11 @@ app.include_router(telemetry.router)
 app.include_router(telemetry_report.router)
 app.include_router(reporting_router)
 app.include_router(tasks.router)
+
+
+@app.get("/health", include_in_schema=False)
+def healthcheck() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 @app.middleware("http")

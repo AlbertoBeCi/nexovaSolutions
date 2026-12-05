@@ -21,16 +21,21 @@ const USER_DTO = {
   profile: { id: 5, name: "Ana", phone: null, address: "Calle 1" },
 };
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
 afterEach(() => jest.restoreAllMocks());
 
 describe("login / logout", () => {
-  it("guarda el token recibido", async () => {
-    mockFetch(jsonResponse(200, { access_token: "tok", token_type: "bearer" }));
+  it("activa indicador de sesion via cookie HttpOnly sin guardar JWT en localStorage", async () => {
+    const fetchMock = mockFetch(jsonResponse(200, { access_token: "tok", token_type: "bearer" }));
 
     await login({ email: "a@nexova.com", password: "Secreta123" });
 
-    expect(getToken()).toBe("tok");
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
+    expect(getToken()).toBe("1");
+    expect(window.localStorage.getItem("nexova_auth_token")).toBeNull();
   });
 
   it("credenciales incorrectas: mensaje propio con tildes, sin guardar token", async () => {
@@ -58,12 +63,15 @@ describe("login / logout", () => {
     );
   });
 
-  it("logout borra el token", () => {
+  it("logout borra el indicador de sesion y llama a /auth/logout con cookie", () => {
     setToken("tok");
+    const fetchMock = mockFetch(jsonResponse(200, { detail: "ok" }));
 
     logout();
 
     expect(getToken()).toBeNull();
+    expect(sentUrl(fetchMock, 0).pathname).toBe("/auth/logout");
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
   });
 });
 
@@ -78,7 +86,7 @@ describe("register", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sentUrl(fetchMock, 0).pathname).toBe("/users");
     expect(sentUrl(fetchMock, 1).pathname).toBe("/auth/login");
-    expect(getToken()).toBe("nuevo");
+    expect(getToken()).toBe("1");
   });
 
   it("sin nombre no envía perfil", async () => {
@@ -143,11 +151,11 @@ describe("register", () => {
 });
 
 describe("sesión y perfil", () => {
-  it("getCurrentUser exige un token guardado", async () => {
-    const fetchMock = mockFetch();
+  it("getCurrentUser consulta /auth/me con cookie HttpOnly y propaga error si la API responde 401", async () => {
+    const fetchMock = mockFetch(jsonResponse(401, { detail: "No hay una sesión activa." }));
 
     await expect(getCurrentUser()).rejects.toThrow("No hay una sesión activa.");
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
   });
 
   it("getCurrentUser mapea el usuario y su perfil", async () => {
@@ -245,20 +253,21 @@ describe("recuperación y cambio de contraseña", () => {
     await expect(resetPassword("", "Nueva12345")).rejects.toThrow("Falta el token de restablecimiento.");
   });
 
-  it("changePassword exige sesión", async () => {
-    const fetchMock = mockFetch();
+  it("changePassword propaga 401 cuando no hay sesion", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = mockFetch(jsonResponse(401, { detail: "Credenciales inválidas." }));
 
-    await expect(changePassword("a", "b")).rejects.toThrow("No hay una sesión activa.");
-    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(changePassword("a", "b")).rejects.toThrow("Credenciales inválidas.");
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
   });
 
-  it("changePassword guarda el token nuevo", async () => {
+  it("changePassword mantiene la sesion activa via cookie rotada", async () => {
     setToken("viejo");
     mockFetch(jsonResponse(200, { access_token: "nuevo", token_type: "bearer" }));
 
     await changePassword("Actual123", "Nueva12345");
 
-    expect(getToken()).toBe("nuevo");
+    expect(getToken()).toBe("1");
   });
 
   it("changePassword con la contraseña actual incorrecta: mensaje con tildes y token intacto", async () => {
@@ -279,6 +288,6 @@ describe("recuperación y cambio de contraseña", () => {
     await expect(changePassword("Igual12345", "Igual12345")).rejects.toThrow(
       "La nueva contraseña debe ser diferente a la actual."
     );
-    expect(getToken()).toBe("viejo");
+    expect(getToken()).toBe("1");
   });
 });

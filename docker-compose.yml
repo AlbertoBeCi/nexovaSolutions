@@ -2,7 +2,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     networks:
       - nexova-local
     healthcheck:
@@ -49,7 +49,7 @@ services:
         - CMD
         - python
         - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3)
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)
       interval: 10s
       timeout: 5s
       retries: 12
@@ -94,20 +94,18 @@ services:
       dockerfile: Dockerfile
       additional_contexts:
         monorepo: .
-    command: ["uv", "run", "--no-sync", "celery", "-A", "celery_app:celery_app", "flower", "--port=5555"]
+    command: ["uv", "run", "--no-sync", "celery", "-A", "celery_app:celery_app", "flower", "--port=5555", "--basic_auth=${FLOWER_BASIC_AUTH:-admin:dev-flower-only}"]
     env_file:
       - path: .env.example
         required: true
       - path: .env
-        required: true
-      - path: ./services/api/.env
-        required: true
+        required: false
     environment:
       PYTHON_DOTENV_DISABLED: "1"
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
     ports:
-      - "5555:5555"
+      - "127.0.0.1:5555:5555"
     networks:
       - nexova-local
     depends_on:

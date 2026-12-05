@@ -47,6 +47,8 @@ async def lifespan(app: FastAPI):
     yield
 
 
+_IS_PROD = config.ENVIRONMENT == "production"
+
 app = FastAPI(
     title="Nexova — Gestor de Incidencias",
     description=(
@@ -56,13 +58,17 @@ app = FastAPI(
     ),
     version="0.1.0",
     lifespan=lifespan,
+    docs_url=None if _IS_PROD else "/docs",
+    redoc_url=None if _IS_PROD else "/redoc",
+    openapi_url=None if _IS_PROD else "/openapi.json",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=config.CORS_ORIGINS,
+    allow_origins=[o for o in config.CORS_ORIGINS if o != "*"],
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
 
 # Formato de error uniforme (ver errors.py): toda excepcion, controlada o
@@ -73,6 +79,11 @@ app.add_exception_handler(StarletteHTTPException, handle_http_error)
 app.add_exception_handler(Exception, handle_unexpected_error)
 
 app.include_router(incidents.router)
+
+
+@app.get("/health", include_in_schema=False)
+def healthcheck() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 def run() -> None:

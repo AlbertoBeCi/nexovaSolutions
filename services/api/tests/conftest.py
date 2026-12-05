@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
 import rate_limit
+import security
 import store
 from database import SUPPLIERS_TABLE, get_suppliers_table, open_db, utc_now_iso
-from fastapi.testclient import TestClient
 from main import app
+import tasks as tasks_module
 from security import create_access_token, hash_password
 from users_db import PROFILES_TABLE, USERS_TABLE, get_profiles_table, get_users_table
 
@@ -16,9 +18,17 @@ from users_db import PROFILES_TABLE, USERS_TABLE, get_profiles_table, get_users_
 def _reset_rate_limits():
     """Evita que el rate limiting (estado global en memoria) tenga fugas
     entre tests: cada test empieza con el contador en cero."""
-    rate_limit._attempts.clear()
+    rate_limit.reset_rate_limits()
+    security._revoked_jtis.clear()
+    tasks_module._in_memory_task_owners.clear()
+    tasks_module._in_memory_last_results.clear()
+    tasks_module._in_memory_uploads.clear()
     yield
-    rate_limit._attempts.clear()
+    rate_limit.reset_rate_limits()
+    security._revoked_jtis.clear()
+    tasks_module._in_memory_task_owners.clear()
+    tasks_module._in_memory_last_results.clear()
+    tasks_module._in_memory_uploads.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -73,13 +83,18 @@ def insert_user(
     return user_id, hashed
 
 
-def auth_header_for(email: str, hashed_password: str) -> dict:
-    return {"Authorization": f"Bearer {create_access_token(email, hashed_password)}"}
+def auth_header_for(email: str, hashed_password: str, role: str = "user") -> dict:
+    return {"Authorization": f"Bearer {create_access_token(email, hashed_password, role=role)}"}
 
 
 @pytest.fixture
 def user_credentials():
     return {"email": "user@nexova.com", "password": "testpass123"}
+
+
+@pytest.fixture
+def operator_credentials():
+    return {"email": "manager@nexova.com", "password": "testpass123"}
 
 
 @pytest.fixture
@@ -90,13 +105,19 @@ def admin_credentials():
 @pytest.fixture
 def auth_headers(users_table, user_credentials):
     _, hashed = insert_user(users_table, **user_credentials, role="user")
-    return auth_header_for(user_credentials["email"], hashed)
+    return auth_header_for(user_credentials["email"], hashed, role="user")
+
+
+@pytest.fixture
+def operator_headers(users_table, operator_credentials):
+    _, hashed = insert_user(users_table, **operator_credentials, role="manager")
+    return auth_header_for(operator_credentials["email"], hashed, role="manager")
 
 
 @pytest.fixture
 def admin_headers(users_table, admin_credentials):
     _, hashed = insert_user(users_table, **admin_credentials, role="admin")
-    return auth_header_for(admin_credentials["email"], hashed)
+    return auth_header_for(admin_credentials["email"], hashed, role="admin")
 
 
 @pytest.fixture
@@ -122,6 +143,13 @@ def anon_client(suppliers_table, users_table, profiles_table):
 def user_client(anon_client, auth_headers):
     """TestClient autenticado como usuario normal."""
     anon_client.headers.update(auth_headers)
+    return anon_client
+
+
+@pytest.fixture
+def operator_client(anon_client, operator_headers):
+    """TestClient autenticado como manager operativo."""
+    anon_client.headers.update(operator_headers)
     return anon_client
 
 

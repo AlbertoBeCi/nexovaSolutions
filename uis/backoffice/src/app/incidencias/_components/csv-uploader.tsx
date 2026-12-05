@@ -21,11 +21,21 @@ export function CsvUploader({ onFileSelected, disabled = false }: CsvUploaderPro
   const [localError, setLocalError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const MAX_CSV_BYTES = 5 * 1024 * 1024;
+
   function handleFile(file: File | undefined) {
     if (!file) return;
 
     if (!file.name.toLowerCase().endsWith(".csv")) {
       setLocalError("El archivo debe tener extensión .csv.");
+      return;
+    }
+    if (file.size === 0) {
+      setLocalError("El archivo está vacío.");
+      return;
+    }
+    if (file.size > MAX_CSV_BYTES) {
+      setLocalError("El archivo supera el límite máximo de 5 MB.");
       return;
     }
 

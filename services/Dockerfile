@@ -20,4 +20,8 @@ COPY --from=monorepo packages/shared/nexova_shared /workspace/packages/shared/ne
 
 EXPOSE 8000
 
-CMD ["uv", "run", "--no-sync", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+RUN groupadd --system appuser && useradd --system --gid appuser appuser \
+    && chown -R appuser:appuser /workspace
+USER appuser
+
+CMD ["uv", "run", "--no-sync", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

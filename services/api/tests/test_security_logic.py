@@ -3,6 +3,7 @@ JWT (emision, expiracion, tipo, huella) y get_current_user."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -148,10 +149,14 @@ def _unauthorized(exc: pytest.ExceptionInfo) -> bool:
     return exc.value.status_code == 401
 
 
+def _req(cookies: dict | None = None):
+    return SimpleNamespace(cookies=cookies or {})
+
+
 def test_get_current_user_returns_the_matching_active_user(users_table):
     _, hashed = insert_user(users_table, "a@x.com", "Secreta123")
 
-    user = get_current_user(create_access_token("a@x.com", hashed), users_table)
+    user = get_current_user(_req(), create_access_token("a@x.com", hashed), users_table)
 
     assert user.email == "a@x.com"
     assert user.role.value == "user"
@@ -160,14 +165,14 @@ def test_get_current_user_returns_the_matching_active_user(users_table):
 @pytest.mark.parametrize("token", ["", "basura", "a.b.c"])
 def test_get_current_user_rejects_malformed_tokens(users_table, token: str):
     with pytest.raises(HTTPException) as exc:
-        get_current_user(token, users_table)
+        get_current_user(_req(), token, users_table)
 
     assert _unauthorized(exc)
 
 
 def test_get_current_user_rejects_unknown_subject(users_table):
     with pytest.raises(HTTPException) as exc:
-        get_current_user(create_access_token("nadie@x.com", "hash"), users_table)
+        get_current_user(_req(), create_access_token("nadie@x.com", "hash"), users_table)
 
     assert _unauthorized(exc)
 
@@ -176,7 +181,7 @@ def test_get_current_user_rejects_inactive_user(users_table):
     _, hashed = insert_user(users_table, "a@x.com", "Secreta123", is_active=False)
 
     with pytest.raises(HTTPException) as exc:
-        get_current_user(create_access_token("a@x.com", hashed), users_table)
+        get_current_user(_req(), create_access_token("a@x.com", hashed), users_table)
 
     assert _unauthorized(exc)
 
@@ -185,7 +190,7 @@ def test_get_current_user_rejects_reset_token_as_access(users_table):
     _, hashed = insert_user(users_table, "a@x.com", "Secreta123")
 
     with pytest.raises(HTTPException) as exc:
-        get_current_user(create_password_reset_token("a@x.com", hashed), users_table)
+        get_current_user(_req(), create_password_reset_token("a@x.com", hashed), users_table)
 
     assert _unauthorized(exc)
 
@@ -196,7 +201,7 @@ def test_get_current_user_rejects_token_issued_before_a_password_change(users_ta
     users_table.update({"hashed_password": hash_password("Nueva12345")})
 
     with pytest.raises(HTTPException) as exc:
-        get_current_user(token, users_table)
+        get_current_user(_req(), token, users_table)
 
     assert _unauthorized(exc)
 
@@ -208,14 +213,14 @@ def test_get_current_user_rejects_token_without_subject(users_table):
     )
 
     with pytest.raises(HTTPException) as exc:
-        get_current_user(token, users_table)
+        get_current_user(_req(), token, users_table)
 
     assert _unauthorized(exc)
 
 
 def _user(users_table, email: str, role: str):
     _, hashed = insert_user(users_table, email, "Secreta123", role=role)
-    return get_current_user(create_access_token(email, hashed), users_table)
+    return get_current_user(_req(), create_access_token(email, hashed), users_table)
 
 
 def test_get_current_admin_allows_admin_and_rejects_everyone_else(users_table):

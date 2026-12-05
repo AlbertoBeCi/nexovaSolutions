@@ -92,7 +92,7 @@ test("only the server bridge supplies a pseudonym; a failed optional lookup pres
   expect(events()[0].userId).toBe(pseudonym); expect(events()[0].properties.actor_type).toBe("user");
   (global.fetch as jest.Mock).mockResolvedValue(new Response("{}", { status: 401 }));
   storage.setToken("changed-test-token"); await telemetry.telemetryIdentityReady();
-  expect(storage.getToken()).toBe("changed-test-token");
+  expect(storage.getToken()).toBe("1");
 });
 
 test("rejects PII, extra keys, invalid office currency and unapproved programmes", async () => {

@@ -111,6 +111,7 @@ export async function login(credentials: LoginCredentials): Promise<void> {
   try {
     response = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/x-www-form-urlencoded", ...requestHeaders(id) },
       body: new URLSearchParams({ username: credentials.email, password: credentials.password }),
     });
@@ -120,21 +121,23 @@ export async function login(credentials: LoginCredentials): Promise<void> {
   }
   measure(response.status, "response");
 
-  // 401 en login siempre es "credenciales invalidas": se ignora el detail
-  // crudo de la API (routes/auth.py no lleva tildes) y se muestra la frase
-  // con la ortografia correcta.
   if (!response.ok) {
     throw new Error("Email o contraseña incorrectos.");
   }
 
-  const dto = (await response.json()) as TokenDto;
-  setToken(dto.access_token);
+  setToken("cookie");
 }
 
 export function logout(): void {
   if (getToken()) track("session_logged_out", { app: "backoffice", reason_code: "user_requested" });
   clearToken();
   endTelemetrySession();
+  void Promise.resolve(
+    fetch(`${API_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    })
+  ).catch(() => {});
 }
 
 /** Registra el usuario (con perfil opcional embebido si se dio `name`) y
@@ -160,15 +163,15 @@ export async function register(input: RegisterInput): Promise<void> {
 /** Usuario autenticado actual (+ perfil, si existe). Lanza si no hay token
  *  guardado o si la API lo rechaza (401, ya maneja el interceptor global). */
 export async function getCurrentUser(): Promise<User> {
-  if (!getToken()) throw new Error("No hay una sesión activa.");
-
   const response = await apiRequest(
     "/auth/me",
     { method: "GET" },
     "No se pudo obtener la sesión.",
-    translateIssue
+    translateIssue,
+    { redirectOnUnauthorized: false }
   );
   const user = toUser((await response.json()) as UserDto);
+  setToken("cookie");
   return user;
 }
 
@@ -193,16 +196,13 @@ export async function updateMyProfile(input: ProfileInput): Promise<UserProfile>
  *  (el cambio invalida el token anterior, incluido el que se uso para
  *  llamar a este endpoint). */
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  if (!getToken()) throw new Error("No hay una sesión activa.");
-
   await withPolishedErrors(async () => {
-    const response = await apiRequest(
+    await apiRequest(
       "/auth/change-password",
       jsonInit("POST", { current_password: currentPassword, new_password: newPassword }),
       "No se pudo cambiar la contraseña.",
       translateIssue
     );
-    const dto = (await response.json()) as TokenDto;
-    setToken(dto.access_token);
+    setToken("cookie");
   });
 }

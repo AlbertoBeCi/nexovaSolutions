@@ -4,7 +4,7 @@ import { jsonResponse, mockFetch, sentUrl } from "./helpers";
 
 jest.mock("../telemetry", () => ({ track: jest.fn() }));
 
-beforeEach(() => { window.localStorage.clear(); setToken("report-token"); });
+beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); setToken("report-token"); });
 afterEach(() => jest.restoreAllMocks());
 
 const report = { week_start: "2026-11-02", entries: [] };
@@ -15,7 +15,8 @@ test("consulta la última semana mediante el cliente autenticado sin cachear", a
   expect(sentUrl(fetchMock).pathname).toBe("/reporting/weekly-office-program-performance");
   expect(sentUrl(fetchMock).search).toBe("");
   expect(fetchMock.mock.calls[0][1].cache).toBe("no-store");
-  expect(new Headers(fetchMock.mock.calls[0][1].headers).get("Authorization")).toBe("Bearer report-token");
+  expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
+  expect(new Headers(fetchMock.mock.calls[0][1].headers).has("Authorization")).toBe(false);
 });
 
 test("envía el lunes ISO seleccionado sin cambiar el contrato KPI", async () => {

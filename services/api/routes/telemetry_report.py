@@ -13,8 +13,8 @@ from inventory_database import get_database_url
 from response_cache import TTLResponseCache
 from routes.telemetry import get_telemetry_session
 from routes.tasks import TaskAcceptedResponse
-from security import get_current_admin
-from tasks import generate_telemetry_report_task
+from security import UserInDB, get_current_admin
+from tasks import generate_telemetry_report_task, register_task_owner
 from telemetry_analysis import (
     auth_failure_rate,
     events_per_day,
@@ -144,7 +144,7 @@ def read_telemetry_report(
 
 @router.post("/report", response_model=TaskAcceptedResponse, status_code=202)
 def enqueue_telemetry_report(
-    _admin: Annotated[Any, Depends(get_current_admin)],
+    admin: Annotated[UserInDB, Depends(get_current_admin)],
     start_date: datetime | None = Query(default=None),
     end_date: datetime | None = Query(default=None),
 ) -> TaskAcceptedResponse:
@@ -153,4 +153,6 @@ def enqueue_telemetry_report(
     if not get_database_url():
         raise HTTPException(status_code=503, detail="El almacenamiento de telemetria no esta disponible.")
     async_result = generate_telemetry_report_task.delay(start.isoformat(), end.isoformat())
-    return TaskAcceptedResponse(task_id=str(async_result.id), status="pending")
+    task_id = str(async_result.id)
+    register_task_owner(task_id, owner_id=admin.id, required_role="admin")
+    return TaskAcceptedResponse(task_id=task_id, status="pending")
