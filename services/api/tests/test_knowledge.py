@@ -1,0 +1,38 @@
+"""Tests del endpoint POST /knowledge/query."""
+from __future__ import annotations
+
+import pytest
+
+
+def test_knowledge_query_requires_authentication(anon_client):
+    res = anon_client.post("/knowledge/query", json={"question": "¿Cuánto cuesta formación?"})
+    assert res.status_code == 401
+
+
+def test_knowledge_query_returns_only_generated_answer(user_client, monkeypatch):
+    seen = []
+
+    def fake_rag_query(question: str) -> str:
+        seen.append(question)
+        return "El programa de formación de 8 semanas parte desde 6.200 USD para hasta 15 personas."
+
+    monkeypatch.setattr("routes.knowledge.rag_query", fake_rag_query)
+
+    res = user_client.post(
+        "/knowledge/query",
+        json={"question": "  ¿Cuánto cuesta un programa de formación de 8 semanas?  "},
+    )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert set(body) == {"answer"}
+    assert "6.200 USD" in body["answer"]
+    assert seen == ["¿Cuánto cuesta un programa de formación de 8 semanas?"]
+
+
+def test_knowledge_query_rejects_extra_fields_and_blank_question(user_client):
+    assert (
+        user_client.post("/knowledge/query", json={"question": "Hola", "extra": 1}).status_code
+        == 422
+    )
+    assert user_client.post("/knowledge/query", json={"question": "   "}).status_code == 422

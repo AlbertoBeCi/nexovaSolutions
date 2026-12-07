@@ -1,0 +1,62 @@
+[
+  {
+    "id": "q1-service-lines-headhunting",
+    "question": "¿Qué incluye el servicio de headhunting ejecutivo y de mandos medios de Nexova?",
+    "expected_source_document": "service-lines",
+    "expected_section_keywords": ["Headhunting"]
+  },
+  {
+    "id": "q2-service-lines-outsourcing",
+    "question": "¿Cuál es el tamaño mínimo de equipo para contratar outsourcing de soporte al cliente?",
+    "expected_source_document": "service-lines",
+    "expected_section_keywords": ["Outsourcing"]
+  },
+  {
+    "id": "q3-pricing-training-8w",
+    "question": "¿Cuánto cuesta un programa de formación de 8 semanas para hasta 15 personas?",
+    "expected_source_document": "pricing-model",
+    "expected_section_keywords": ["Formación"]
+  },
+  {
+    "id": "q4-pricing-outsourcing-rate",
+    "question": "¿Cuál es la tarifa mensual por agente en outsourcing y qué pasa si cancelan antes de 6 meses?",
+    "expected_source_document": "pricing-model",
+    "expected_section_keywords": ["Outsourcing"]
+  },
+  {
+    "id": "q5-sla-delivery-times",
+    "question": "¿Cuánto tarda un proceso típico para un perfil ejecutivo C-level o un perfil especializado técnico?",
+    "expected_source_document": "hiring-process-sla",
+    "expected_section_keywords": ["Tiempos promedio"]
+  },
+  {
+    "id": "q6-sla-escalation-4w",
+    "question": "¿Qué protocolo seguimos si a las 4 semanas de una búsqueda ejecutiva todavía no hay candidatos calificados?",
+    "expected_source_document": "hiring-process-sla",
+    "expected_section_keywords": ["escalamiento"]
+  },
+  {
+    "id": "q7-objection-expensive-22",
+    "question": "El prospecto dice que el 22% le parece caro comparado con otras firmas y pide bajarlo al 15%. ¿Qué respondo?",
+    "expected_source_document": "objection-handling",
+    "expected_section_keywords": ["22%"]
+  },
+  {
+    "id": "q8-objection-pay-at-end",
+    "question": "Un cliente nuevo pregunta si puede pagar todo al final cuando el candidato empiece a trabajar.",
+    "expected_source_document": "objection-handling",
+    "expected_section_keywords": ["pagar todo al final"]
+  },
+  {
+    "id": "q9-objection-shortlist-rejected",
+    "question": "¿Qué pasa si la terna no me convence?",
+    "expected_source_document": "objection-handling",
+    "expected_section_keywords": ["terna"]
+  },
+  {
+    "id": "q10-objection-competitors",
+    "question": "¿Trabajan con empresas de mi mismo sector que sean competencia directa?",
+    "expected_source_document": "objection-handling",
+    "expected_section_keywords": ["competencia directa"]
+  }
+]

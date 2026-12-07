@@ -19,6 +19,7 @@ const ALLOWED_PROXY_PREFIXES = [
   "profiles",
   "suppliers",
   "inventory",
+  "knowledge",
   "telemetry",
   "reporting",
   "tasks",
