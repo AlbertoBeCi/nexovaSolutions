@@ -25,6 +25,7 @@ function getHasSessionServerSnapshot(): boolean {
 const NAV_ITEMS = [
   { href: "/", label: "Pipeline" },
   { href: "/candidates/new", label: "Registrar candidato" },
+  { href: "/asistente", label: "Asistente comercial" },
   { href: "/incidencias", label: "Incidencias" },
   { href: "/telemetry", label: "Telemetría" },
   { href: "/reporting", label: "Desempeño de negocio" },

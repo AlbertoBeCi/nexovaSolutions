@@ -26,7 +26,7 @@ from config import ENVIRONMENT
 from inventory_database import get_database_url, get_engine, init_inventory_db
 from telemetry_storage import init_telemetry_db
 from telemetry_capture import TelemetryRequestMiddleware
-from routes import auth, incidents, inventory, profiles, suppliers, tasks, telemetry, telemetry_report, users
+from routes import auth, incidents, inventory, knowledge, profiles, suppliers, tasks, telemetry, telemetry_report, users
 from reporting_adapter import router as reporting_router
 
 # Sin este basicConfig, logger.info (p. ej. el token de reset que loguea
@@ -108,6 +108,7 @@ app.include_router(telemetry.router)
 app.include_router(telemetry_report.router)
 app.include_router(reporting_router)
 app.include_router(tasks.router)
+app.include_router(knowledge.router)
 
 
 @app.get("/health", include_in_schema=False)
