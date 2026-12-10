@@ -12,11 +12,17 @@ def test_knowledge_query_requires_authentication(anon_client):
 def test_knowledge_query_returns_only_generated_answer(user_client, monkeypatch):
     seen = []
 
-    def fake_rag_query(question: str) -> str:
+    def fake_run_agent(question: str):
         seen.append(question)
-        return "El programa de formación de 8 semanas parte desde 6.200 USD para hasta 15 personas."
+        return {
+            "run_id": "abc123def456",
+            "route": "generate",
+            "retrieved_chunks": [{"source_document": "pricing-model"}],
+            "trace": [{"node": "retrieve"}, {"node": "generate"}],
+            "answer": "El programa de formación de 8 semanas parte desde 6.200 USD para hasta 15 personas.",
+        }
 
-    monkeypatch.setattr("routes.knowledge.rag_query", fake_rag_query)
+    monkeypatch.setattr("routes.knowledge.run_agent", fake_run_agent)
 
     res = user_client.post(
         "/knowledge/query",
