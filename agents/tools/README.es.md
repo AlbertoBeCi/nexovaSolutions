@@ -1,6 +1,10 @@
-# Carpeta `agents/tools`
+# Herramientas Externas del Agente (`agents/tools`)
 
-Esta carpeta agrupa **herramientas reutilizables** que pueden usar los agentes del monorepo (por ejemplo: conectores a APIs internas, wrappers de bases de datos, utilidades de scraping, validadores, clientes de servicios, etc.).
+Tools HTTP reales que conectan el grafo de LangGraph con los servicios operativos de Nexova sin simular datos ni crear datasets paralelos:
 
-- **Propósito principal**: evitar duplicación de código entre agentes y estandarizar cómo los agentes interactúan con sistemas de la compañía.
-- **Recomendación**: documenta cada herramienta que añadas (qué hace, entradas/salidas, permisos/seguridad, límites y ejemplos de uso) y enlázala desde los agentes que la consumen.
+| Tool | Servicio destino | Variable de entorno por defecto |
+| --- | --- | --- |
+| `incidents_tool.py` | `services/incident-manager-api` (`/api/incidents`, `/{id}`, `/summary`) | `INCIDENT_MANAGER_URL` (`http://127.0.0.1:8001`) |
+| `inventory_tool.py` | `services/api` (`/inventory/products`) | `INVENTORY_API_URL` (`http://127.0.0.1:8000`) |
+
+Ambas tools devuelven un `ToolResult` estructurado (`ok`, `tool`, `data`, `error_type`, `error_message`, `status_code`), evitando excepciones no controladas y permitiendo la transición explícita a `tool_error_recovery`.

@@ -1,8 +1,12 @@
-# `agents/tools` folder
+# Agent Tools (`agents/tools`)
 
-This folder groups **reusable tools** that agents in the monorepo can use (for example: connectors to internal APIs, database wrappers, scraping utilities, validators, service clients, etc.).
+> Versión en español disponible en [`README.es.md`](./README.es.md).
 
-- **Main purpose**: avoid duplicated code across agents and standardize how agents interact with company systems.
-- **Recommendation**: document each tool you add (what it does, inputs/outputs, permissions/security, limits, and usage examples) and link to it from the agents that use it.
+Real HTTP tools consumed by `agents/sales_assistant` to query live operational services without duplicating or simulating data:
 
-> _Spanish version: [README.es.md](./README.es.md)._
+| Tool | Target Service | Default Env Var |
+| --- | --- | --- |
+| `incidents_tool.py` | `services/incident-manager-api` (`/api/incidents`) | `INCIDENT_MANAGER_URL` (`http://127.0.0.1:8001`) |
+| `inventory_tool.py` | `services/api` (`/inventory/products`) | `INVENTORY_API_URL` (`http://127.0.0.1:8000`) |
+
+All tools return a structured `ToolResult` (`ok`, `tool`, `data`, `error_type`, `error_message`, `status_code`) so timeouts, 404s, auth errors, or offline services route cleanly to `tool_error_recovery`.
