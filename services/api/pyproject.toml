@@ -25,6 +25,7 @@ dependencies = [
     "scipy>=1.15.3",
     "qdrant-client>=1.20.0",
     "openai>=3.65.0",
+    "langgraph>=1.2.25",
 ]
 
 [project.scripts]
