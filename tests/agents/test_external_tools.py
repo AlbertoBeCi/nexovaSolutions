@@ -73,6 +73,24 @@ def test_query_incidents_handles_summary_404_401_500_timeout_and_connect_error()
     down_client = httpx.Client(transport=httpx.MockTransport(raise_connect))
     assert query_incidents(incident_id=1, base_url="http://incidents.local", client=down_client)["error_type"] == "unavailable"
 
+    filtered_urls = []
+
+    def filtered_handler(request: httpx.Request) -> httpx.Response:
+        filtered_urls.append(str(request.url))
+        return httpx.Response(200, json=[])
+
+    filtered_client = httpx.Client(transport=httpx.MockTransport(filtered_handler))
+    res_filtered = query_incidents(summary=True, branch="central", base_url="http://incidents.local", client=filtered_client)
+    assert res_filtered["ok"] is True
+    assert filtered_urls == ["http://incidents.local/api/incidents?branch=central"]
+
+    bad_json_client = httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"not-json"))
+    )
+    res_bad_json = query_incidents(incident_id=1, base_url="http://incidents.local", client=bad_json_client)
+    assert res_bad_json["ok"] is False
+    assert res_bad_json["error_type"] == "invalid_response"
+
 
 def test_query_inventory_filters_by_product_and_office_and_handles_failures():
     captured = {}
@@ -103,3 +121,13 @@ def test_query_inventory_filters_by_product_and_office_and_handles_failures():
 
     down_client = httpx.Client(transport=httpx.MockTransport(raise_connect))
     assert query_inventory(base_url="http://inv.local", client=down_client)["error_type"] == "unavailable"
+
+    bad_json_client = httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"{bad"))
+    )
+    assert query_inventory(base_url="http://inv.local", client=bad_json_client)["error_type"] == "invalid_response"
+
+    malformed_client = httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"unexpected": "dict"}))
+    )
+    assert query_inventory(base_url="http://inv.local", client=malformed_client)["error_type"] == "invalid_response"

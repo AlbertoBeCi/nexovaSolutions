@@ -47,10 +47,11 @@ def query_incidents(
     root = (base_url or get_incident_manager_url()).rstrip("/")
     headers = _build_auth_headers(auth_token)
 
+    has_filters = any(v is not None for v in (status, branch, category, origin))
     if incident_id is not None:
         url = f"{root}/api/incidents/{incident_id}"
         params: dict[str, str] = {}
-    elif summary:
+    elif summary and not has_filters:
         url = f"{root}/api/incidents/summary"
         params = {}
     else:
@@ -128,9 +129,20 @@ def query_incidents(
             "status_code": response.status_code,
         }
 
+    try:
+        data = response.json()
+    except ValueError:
+        return {
+            "ok": False,
+            "tool": "incidents_tool",
+            "error_type": "invalid_response",
+            "error_message": "El gestor de incidencias devolvio una respuesta no valida.",
+            "status_code": 200,
+        }
+
     return {
         "ok": True,
         "tool": "incidents_tool",
-        "data": response.json(),
+        "data": data,
         "status_code": 200,
     }

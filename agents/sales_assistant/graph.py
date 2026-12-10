@@ -25,10 +25,12 @@ from agents.sales_assistant.nodes import (
     make_inventory_tool_node,
     make_retrieve_node,
     receive_question_node,
+    reset_invocation_auth_token,
     route_after_classify,
     route_after_receive,
     route_after_retrieve,
     route_after_tool,
+    set_invocation_auth_token,
     tool_error_recovery_node,
 )
 from agents.sales_assistant.state import AgentState
@@ -184,17 +186,22 @@ def run_agent(
         "is_valid_question": False,
         "retrieved_chunks": [],
         "has_context": False,
+        "tool_name": "",
+        "tool_args": {},
+        "tool_result": {},
+        "tool_ok": False,
+        "tool_error": "",
         "trace": [],
     }
 
-    configurable: dict[str, Any] = {"thread_id": effective_thread_id}
-    if auth_token:
-        configurable["auth_token"] = auth_token
-
-    final_state: AgentState = compiled.invoke(
-        initial_state,
-        config={"configurable": configurable},
-    )
+    ctx_token = set_invocation_auth_token(auth_token)
+    try:
+        final_state: AgentState = compiled.invoke(
+            initial_state,
+            config={"configurable": {"thread_id": effective_thread_id}},
+        )
+    finally:
+        reset_invocation_auth_token(ctx_token)
 
     trace_steps = final_state.get("trace") or []
     logger.info(

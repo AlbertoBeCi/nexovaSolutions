@@ -94,9 +94,25 @@ def query_inventory(
             "status_code": response.status_code,
         }
 
-    items = response.json()
-    if not isinstance(items, list):
-        items = []
+    try:
+        items = response.json()
+    except ValueError:
+        return {
+            "ok": False,
+            "tool": "inventory_tool",
+            "error_type": "invalid_response",
+            "error_message": "El servicio de inventario devolvio una respuesta no valida.",
+            "status_code": 200,
+        }
+
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        return {
+            "ok": False,
+            "tool": "inventory_tool",
+            "error_type": "invalid_response",
+            "error_message": "El servicio de inventario devolvio un formato inesperado.",
+            "status_code": 200,
+        }
 
     if product_query and product_query.strip():
         matches = [item for item in items if _matches_product_query(item, product_query)]

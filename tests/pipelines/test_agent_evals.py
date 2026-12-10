@@ -283,21 +283,67 @@ def test_eval_8_auth_token_is_never_persisted_in_traces(tmp_path: Path):
             "ok": True,
             "tool": "incidents_tool",
             "status_code": 200,
-            "data": {"id": 482, "title": "Ticket demo", "status": "open", "branch": "Miami", "category": "soporte"},
+            "data": {
+                "id": 482,
+                "title": "Ticket demo",
+                "description": "Texto libre sensible que no debe llegar al LLM",
+                "status": "open",
+                "branch": "miami_office",
+                "category": "technical_failure",
+            },
         }
+
+    seen_llm_data = {}
+
+    def capture_tool_answer(q, name, res):
+        seen_llm_data["data"] = res["data"]
+        return "Ticket #482 Abierta."
 
     graph = build_sales_assistant_graph(
         incidents_fn=fake_incidents,
-        tool_answer_fn=lambda q, name, res: "Ticket #482 Abierta.",
+        tool_answer_fn=capture_tool_answer,
     )
     run_agent(
         "¿Estado del ticket 482?",
         graph=graph,
+        thread_id="sec-thread-1",
         auth_token="super-secret-jwt-token",
         persist=True,
         trace_path=trace_file,
     )
 
     assert captured["auth_token"] == "super-secret-jwt-token"
+    assert "description" not in seen_llm_data["data"]
     raw_trace = trace_file.read_text(encoding="utf-8")
     assert "super-secret-jwt-token" not in raw_trace
+    assert "[redacted_operational_output]" in raw_trace
+    checkpoints = get_agent_checkpoints(graph, "sec-thread-1")
+    assert "super-secret-jwt-token" not in repr(checkpoints)
+
+
+def test_eval_9_routing_edge_cases_and_thread_reuse(tmp_path: Path):
+    """Eval 9: distingue politicas (RAG) de consultas vivas, filtra stopwords y limpia estado en thread reutilizado."""
+    trace_file = tmp_path / "agent_traces.jsonl"
+    seen_inv = {}
+
+    def fake_inventory(**kwargs):
+        seen_inv.update(kwargs)
+        return {"ok": True, "tool": "inventory_tool", "status_code": 200, "data": {"matches": [], "total_products": 0}}
+
+    graph = build_sales_assistant_graph(
+        retrieve_fn=lambda q, **kw: [{"source_document": "hiring-process-sla", "section": "SLA", "chunk_index": 0, "text": "SLA"}],
+        generate_fn=lambda q, ctx, **kw: "Respuesta RAG sobre SLA.",
+        inventory_fn=fake_inventory,
+        tool_answer_fn=lambda q, name, res: "Sin stock.",
+    )
+
+    # 1) Consulta generica de inventario: no pasa 'productos' como product_query
+    run_agent("¿Qué productos hay en inventario en Miami?", graph=graph, thread_id="reuse-1", persist=True, trace_path=trace_file)
+    assert seen_inv.get("office") == "Miami"
+    assert "product_query" not in seen_inv
+
+    # 2) Consulta de politica/SLA con palabra 'incidencias' va al RAG y limpia tool_name en el mismo thread_id
+    rag_state = run_agent("¿Cuál es el SLA de incidencias?", graph=graph, thread_id="reuse-1", persist=True, trace_path=trace_file)
+    assert rag_state["intent"] == "rag"
+    assert rag_state["tool_name"] == ""
+    assert rag_state["route"] == "generate"

@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextvars import ContextVar, Token
 from typing import Any, Callable, Literal
 
-from langchain_core.runnables import RunnableConfig
 from openai import OpenAI
 from qdrant_client import QdrantClient
 
@@ -34,14 +34,44 @@ INVALID_QUESTION_ANSWER = (
 
 INCIDENT_STATUS_LABELS: dict[str, str] = {
     "open": "Abierta",
-    "in_progress": "En progreso",
+    "in_progress": "En curso",
     "resolved": "Resuelta",
-    "closed": "Cerrada",
+    "discarded": "Descartada",
 }
+
+_AUTH_TOKEN_CTX: ContextVar[str | None] = ContextVar("nexova_agent_auth_token", default=None)
+
+
+def set_invocation_auth_token(token: str | None) -> Token[str | None]:
+    """Almacena el JWT en contexto de ejecucion sin serializarlo en checkpoints."""
+    return _AUTH_TOKEN_CTX.set(token)
+
+
+def reset_invocation_auth_token(ctx_token: Token[str | None]) -> None:
+    """Restaura el contexto de token tras completar la invocacion del grafo."""
+    _AUTH_TOKEN_CTX.reset(ctx_token)
+
+
+def get_invocation_auth_token() -> str | None:
+    """Obtiene el JWT del contexto actual de ejecucion si existe."""
+    return _AUTH_TOKEN_CTX.get()
+
 
 _INCIDENT_ID_RE = re.compile(
     r"(?:ticket|incidencia|incidente|caso)\s*#?\s*(\d+)|#(\d+)",
     re.IGNORECASE,
+)
+
+_POLICY_DOC_KEYWORDS = (
+    "politica",
+    "política",
+    "sla",
+    "tarifa",
+    "precio",
+    "garantia",
+    "garantía",
+    "contrato",
+    "descuento",
 )
 
 _TOOL_SYSTEM_PROMPT = """Eres un asistente operativo y de soporte interno de Nexova Solutions.
@@ -51,9 +81,9 @@ REGLAS OBLIGATORIAS:
 1. Nunca inventes IDs, cantidades, títulos, sedes ni estados que no aparezcan en los datos de la herramienta.
 2. Traduce siempre los estados crudos de incidencias al español:
    - open -> Abierta
-   - in_progress -> En progreso
+   - in_progress -> En curso
    - resolved -> Resuelta
-   - closed -> Cerrada
+   - discarded -> Descartada
 3. Si una lista de resultados viene vacía, indícalo con claridad sin inventar registros."""
 
 
@@ -65,12 +95,28 @@ def _detect_office(lowered: str) -> str | None:
     return None
 
 
+def _detect_incident_branch(lowered: str) -> str | None:
+    if "miami" in lowered:
+        return "miami_office"
+    if "valencia" in lowered and "operaciones" in lowered:
+        return "valencia_operations"
+    if "valencia" in lowered or "central" in lowered:
+        return "central"
+    if "remoto" in lowered or "remote" in lowered:
+        return "remote"
+    return None
+
+
 def _extract_product_query(question: str) -> str | None:
     cleaned = re.sub(
         r"(¿|\?|\btenemos\b|\bhay\b|\bqueda\b|\bquedan\b|\bstock\b|\bde\b|\ben\b|"
         r"\bvalencia\b|\bmiami\b|\binventario\b|\balmacen\b|\balmacén\b|\bdisponible\b|"
         r"\bdisponibles\b|\bunidades\b|\bexistencias\b|\bcuanto\b|\bcuánto\b|"
-        r"\bcuantos\b|\bcuántos\b|\bdel\b|\bla\b|\bel\b|\blos\b|\blas\b|\bun\b|\buna\b)",
+        r"\bcuantos\b|\bcuántos\b|\bdel\b|\bla\b|\bel\b|\blos\b|\blas\b|\bun\b|\buna\b|"
+        r"\bque\b|\bqué\b|\bproducto\b|\bproductos\b|\bactivo\b|\bactivos\b|"
+        r"\barticulo\b|\bartículo\b|\barticulos\b|\bartículos\b|\bequipo\b|\bequipos\b|"
+        r"\bmaterial\b|\bmostrar\b|\bdime\b|\blistar\b|\blista\b|\bcuales\b|\bcuáles\b|"
+        r"\btodo\b|\btodos\b|\btoda\b|\btodas\b|\bactual\b|\bactuales\b)",
         " ",
         question,
         flags=re.IGNORECASE,
@@ -87,6 +133,9 @@ def classify_intent_heuristic(
     office = _detect_office(lowered)
 
     id_match = _INCIDENT_ID_RE.search(question)
+    if not id_match and any(kw in lowered for kw in _POLICY_DOC_KEYWORDS):
+        return "rag", {}
+
     incident_keywords = ("ticket", "incidencia", "incidente", "incidencias", "incidentes")
     if id_match or any(kw in lowered for kw in incident_keywords):
         args: dict[str, Any] = {}
@@ -98,14 +147,15 @@ def classify_intent_heuristic(
                 args["summary"] = True
             if "abierta" in lowered or "abierto" in lowered or "abiertas" in lowered:
                 args["status"] = "open"
-            elif "progreso" in lowered:
+            elif "progreso" in lowered or "curso" in lowered:
                 args["status"] = "in_progress"
             elif "resuelta" in lowered or "resuelto" in lowered or "resueltas" in lowered:
                 args["status"] = "resolved"
-            elif "cerrada" in lowered or "cerrado" in lowered or "cerradas" in lowered:
-                args["status"] = "closed"
-            if office:
-                args["branch"] = office
+            elif any(w in lowered for w in ("descartada", "descartado", "descartadas", "cerrada", "cerrado", "cerradas")):
+                args["status"] = "discarded"
+            branch = _detect_incident_branch(lowered)
+            if branch:
+                args["branch"] = branch
         return "incidents_tool", args
 
     inventory_keywords = (
@@ -222,27 +272,19 @@ def route_after_classify(
     return "retrieve"
 
 
-def _extract_auth_token(config: RunnableConfig | None, fallback_token: str | None) -> str | None:
-    if config and isinstance(config, dict):
-        configurable = config.get("configurable") or {}
-        if isinstance(configurable, dict) and configurable.get("auth_token"):
-            return str(configurable["auth_token"])
-    return fallback_token
-
-
 def make_incidents_tool_node(
     incidents_fn: ToolFn = query_incidents,
     *,
     auth_token: str | None = None,
     base_url: str | None = None,
     client: Any | None = None,
-) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
+) -> Callable[[AgentState], dict[str, Any]]:
     """Crea el nodo que consulta en tiempo real el gestor de incidencias."""
 
-    def incidents_tool_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+    def incidents_tool_node(state: AgentState) -> dict[str, Any]:
         started = time.perf_counter()
         args = dict(state.get("tool_args") or {})
-        token = _extract_auth_token(config, auth_token)
+        token = get_invocation_auth_token() or auth_token
         result = incidents_fn(
             **args,
             auth_token=token,
@@ -280,13 +322,13 @@ def make_inventory_tool_node(
     auth_token: str | None = None,
     base_url: str | None = None,
     client: Any | None = None,
-) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
+) -> Callable[[AgentState], dict[str, Any]]:
     """Crea el nodo que consulta en tiempo real el stock de inventario."""
 
-    def inventory_tool_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+    def inventory_tool_node(state: AgentState) -> dict[str, Any]:
         started = time.perf_counter()
         args = dict(state.get("tool_args") or {})
-        token = _extract_auth_token(config, auth_token)
+        token = get_invocation_auth_token() or auth_token
         result = inventory_fn(
             **args,
             auth_token=token,
@@ -327,6 +369,53 @@ def route_after_tool(
     return "tool_error_recovery"
 
 
+_INCIDENT_PUBLIC_FIELDS = (
+    "id",
+    "title",
+    "status",
+    "category",
+    "origin",
+    "branch",
+    "created_at",
+    "updated_at",
+)
+_INVENTORY_PUBLIC_FIELDS = ("name", "sku", "category", "office", "current_stock")
+
+
+def _sanitize_tool_data_for_llm(tool_name: str, data: Any) -> Any:
+    """Proyecta solo campos permitidos y acota volumen antes de cruzar la frontera del LLM."""
+    if tool_name == "incidents_tool":
+        if isinstance(data, dict):
+            if "id" in data:
+                return {k: data.get(k) for k in _INCIDENT_PUBLIC_FIELDS if k in data}
+            if isinstance(data.get("status"), dict):
+                return {
+                    dim: data[dim]
+                    for dim in ("status", "category", "origin", "branch")
+                    if isinstance(data.get(dim), dict)
+                }
+        if isinstance(data, list):
+            return [
+                {k: item.get(k) for k in _INCIDENT_PUBLIC_FIELDS if k in item}
+                for item in data[:10]
+                if isinstance(item, dict)
+            ]
+        return data
+    if tool_name == "inventory_tool" and isinstance(data, dict):
+        matches = data.get("matches") or []
+        return {
+            "matches": [
+                {k: item.get(k) for k in _INVENTORY_PUBLIC_FIELDS if k in item}
+                for item in matches[:15]
+                if isinstance(item, dict)
+            ],
+            "total_products": data.get("total_products", len(matches)),
+            "query": data.get("query"),
+            "office": data.get("office"),
+        }
+    return data
+
+
 def _format_tool_data_fallback(tool_name: str, data: Any) -> str:
     if tool_name == "incidents_tool":
         if isinstance(data, dict) and "id" in data:
@@ -336,12 +425,17 @@ def _format_tool_data_fallback(tool_name: str, data: Any) -> str:
                 f"Estado: {status_label} (Sede: {data.get('branch', '?')}, "
                 f"Categoría: {data.get('category', '?')})."
             )
-        if isinstance(data, dict) and "total" in data:
-            return f"Resumen actual de incidencias: {data.get('total')} registradas en total."
+        if isinstance(data, dict) and isinstance(data.get("status"), dict):
+            total = sum(int(v) for v in data["status"].values())
+            desglose = ", ".join(
+                f"{INCIDENT_STATUS_LABELS.get(k, k)}: {v}"
+                for k, v in data["status"].items()
+            )
+            return f"Resumen actual de incidencias ({total} en total): {desglose}."
         if isinstance(data, list):
             if not data:
                 return "No hay incidencias que coincidan con los filtros consultados."
-            return f"Se encontraron {len(data)} incidencias activas en el gestor."
+            return f"Se encontraron {len(data)} incidencias en el gestor."
     if tool_name == "inventory_tool" and isinstance(data, dict):
         matches = data.get("matches") or []
         if not matches:
@@ -365,14 +459,16 @@ def make_generate_from_tool_node(
         started = time.perf_counter()
         tool_name = state.get("tool_name", "tool")
         tool_result = state.get("tool_result") or {}
-        data = tool_result.get("data")
+        raw_data = tool_result.get("data")
+        safe_data = _sanitize_tool_data_for_llm(tool_name, raw_data)
 
         if tool_answer_fn is not None:
-            answer = tool_answer_fn(state["question"], tool_name, tool_result)
+            sanitized_result = {**tool_result, "data": safe_data}
+            answer = tool_answer_fn(state["question"], tool_name, sanitized_result)
         else:
             prompt = (
                 f"Herramienta consultada: {tool_name}\n"
-                f"Datos vivos devueltos (JSON):\n{json.dumps(data, ensure_ascii=False, indent=2)}\n\n"
+                f"Datos vivos devueltos (JSON):\n{json.dumps(safe_data, ensure_ascii=False, indent=2)}\n\n"
                 f"Pregunta del usuario:\n{state['question']}\n\n"
                 "Redacta una respuesta clara y fiel exclusivamente a los datos anteriores:"
             )
@@ -390,7 +486,7 @@ def make_generate_from_tool_node(
             except Exception:
                 answer = ""
             if not answer:
-                answer = _format_tool_data_fallback(tool_name, data)
+                answer = _format_tool_data_fallback(tool_name, safe_data)
 
         step = build_trace_step(
             node="generate_from_tool",
