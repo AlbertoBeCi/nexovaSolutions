@@ -11,14 +11,20 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from agents.sales_assistant.graph import build_sales_assistant_graph, run_agent
+from agents.sales_assistant.graph import build_sales_assistant_graph, get_agent_checkpoints, run_agent
 from agents.sales_assistant.nodes import (
+    INVALID_QUESTION_ANSWER,
     fallback_node,
+    invalid_question_node,
     make_generate_node,
     make_retrieve_node,
+    receive_question_node,
+    route_after_receive,
     route_after_retrieve,
 )
+from agents.sales_assistant.state import AgentState
 from data.pipelines.rag import INSUFFICIENT_CONTEXT_ANSWER
+from langgraph.graph import StateGraph
 
 
 SAMPLE_CHUNKS = [
@@ -113,7 +119,11 @@ def test_compiled_graph_generate_branch_reuses_rag_functions_once():
     assert calls == {"retrieve": 1, "generate": 1}
     assert final_state["route"] == "generate"
     assert final_state["has_context"] is True
-    assert [step["node"] for step in final_state["trace"]] == ["retrieve", "generate"]
+    assert [step["node"] for step in final_state["trace"]] == [
+        "receive_question",
+        "retrieve",
+        "generate",
+    ]
     assert "1 chunk(s)" in final_state["answer"]
 
 
@@ -142,7 +152,11 @@ def test_compiled_graph_fallback_branch_skips_llm():
     assert final_state["route"] == "fallback"
     assert final_state["has_context"] is False
     assert final_state["answer"] == INSUFFICIENT_CONTEXT_ANSWER
-    assert [step["node"] for step in final_state["trace"]] == ["retrieve", "fallback"]
+    assert [step["node"] for step in final_state["trace"]] == [
+        "receive_question",
+        "retrieve",
+        "fallback",
+    ]
 
 
 def test_run_agent_persists_jsonl_trace(tmp_path: Path):
@@ -166,9 +180,60 @@ def test_run_agent_persists_jsonl_trace(tmp_path: Path):
     assert record["run_id"] == final_state["run_id"]
     assert record["route"] == "generate"
     assert record["chunk_count"] == 1
-    assert [step["node"] for step in record["trace"]] == ["retrieve", "generate"]
+    assert [step["node"] for step in record["trace"]] == [
+        "receive_question",
+        "retrieve",
+        "generate",
+    ]
 
 
-def test_run_agent_rejects_blank_question():
-    with pytest.raises(ValueError, match="vacia"):
-        run_agent("   ", persist=False)
+def test_receive_question_and_invalid_question_branch_skips_retrieve_and_llm():
+    calls = {"retrieve": 0, "generate": 0}
+
+    def fake_retrieve(question, **kw):
+        calls["retrieve"] += 1
+        return SAMPLE_CHUNKS
+
+    def fake_generate(question, context, **kw):
+        calls["generate"] += 1
+        return "No deberia llamarse."
+
+    assert receive_question_node({"question": "   "})["is_valid_question"] is False
+    assert route_after_receive({"is_valid_question": False}) == "invalid_question"
+    assert invalid_question_node({"question": ""})["route"] == "invalid_question"
+
+    graph = build_sales_assistant_graph(
+        retrieve_fn=fake_retrieve,
+        generate_fn=fake_generate,
+    )
+    final_state = run_agent("   ", graph=graph, persist=False)
+
+    assert calls == {"retrieve": 0, "generate": 0}
+    assert final_state["route"] == "invalid_question"
+    assert final_state["answer"] == INVALID_QUESTION_ANSWER
+    assert [step["node"] for step in final_state["trace"]] == [
+        "receive_question",
+        "invalid_question",
+    ]
+
+
+def test_checkpointing_records_inspectable_state_history():
+    graph = build_sales_assistant_graph(
+        retrieve_fn=lambda q, **kw: SAMPLE_CHUNKS,
+        generate_fn=lambda q, ctx, **kw: "Desde 6.200 USD.",
+    )
+    run_agent("¿Cuánto cuesta el programa?", graph=graph, thread_id="chk-1", persist=False)
+
+    checkpoints = get_agent_checkpoints(graph, "chk-1")
+    latest = graph.get_state({"configurable": {"thread_id": "chk-1"}})
+
+    assert len(checkpoints) >= 3
+    assert latest.values["route"] == "generate"
+    assert latest.values["answer"] == "Desde 6.200 USD."
+
+
+def test_graph_compilation_fails_on_structural_error():
+    broken = StateGraph(AgentState)
+    broken.add_node("retrieve", lambda s: {})
+    with pytest.raises(ValueError):
+        broken.compile()

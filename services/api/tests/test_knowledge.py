@@ -42,3 +42,18 @@ def test_knowledge_query_rejects_extra_fields_and_blank_question(user_client):
         == 422
     )
     assert user_client.post("/knowledge/query", json={"question": "   "}).status_code == 422
+
+
+def test_knowledge_query_hides_internal_errors_when_agent_fails(user_client, monkeypatch):
+    def failing_run_agent(question: str):
+        raise RuntimeError("internal secret boom")
+
+    monkeypatch.setattr("routes.knowledge.run_agent", failing_run_agent)
+
+    res = user_client.post("/knowledge/query", json={"question": "¿Cuánto cuesta formación?"})
+
+    assert res.status_code == 503
+    body = res.json()
+    assert "detail" in body
+    assert "internal secret boom" not in body["detail"]
+    assert "Traceback" not in body["detail"]
