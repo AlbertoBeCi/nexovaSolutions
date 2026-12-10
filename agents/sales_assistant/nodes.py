@@ -19,6 +19,58 @@ from data.pipelines.rag import (
 RetrieveFn = Callable[..., list[dict[str, Any]]]
 GenerateFn = Callable[..., str]
 
+INVALID_QUESTION_ANSWER = (
+    "Por favor, escribe una pregunta comercial válida de al menos 2 caracteres para poder ayudarte."
+)
+
+
+def receive_question_node(state: AgentState) -> dict[str, Any]:
+    """Nodo de entrada: normaliza la pregunta y valida que tenga contenido util."""
+    started = time.perf_counter()
+    cleaned = (state.get("question") or "").strip()
+    is_valid = len(cleaned) >= 2
+    step = build_trace_step(
+        node="receive_question",
+        started_perf=started,
+        summary="Pregunta recibida y validada." if is_valid else "Pregunta vacia o demasiado corta.",
+        details={
+            "is_valid_question": is_valid,
+            "question_length": len(cleaned),
+        },
+    )
+    return {
+        "question": cleaned,
+        "is_valid_question": is_valid,
+        "trace": [step],
+    }
+
+
+def route_after_receive(state: AgentState) -> Literal["retrieve", "invalid_question"]:
+    """Enruta a recuperacion si la pregunta es valida o a salida segura si esta vacia."""
+    if state.get("is_valid_question"):
+        return "retrieve"
+    return "invalid_question"
+
+
+def invalid_question_node(state: AgentState) -> dict[str, Any]:
+    """Nodo terminal cuando la pregunta llega vacia o invalida, sin invocar Qdrant ni LLM."""
+    started = time.perf_counter()
+    step = build_trace_step(
+        node="invalid_question",
+        started_perf=started,
+        summary="Pregunta invalida; devuelto aviso claro sin ejecutar RAG ni LLM.",
+        details={
+            "route": "invalid_question",
+            "retrieve_called": False,
+            "llm_called": False,
+        },
+    )
+    return {
+        "route": "invalid_question",
+        "answer": INVALID_QUESTION_ANSWER,
+        "trace": [step],
+    }
+
 
 def make_retrieve_node(
     retrieve_fn: RetrieveFn = retrieve,

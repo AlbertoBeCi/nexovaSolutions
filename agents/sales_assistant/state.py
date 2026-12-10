@@ -20,8 +20,9 @@ class AgentState(TypedDict, total=False):
 
     run_id: str
     question: str
+    is_valid_question: bool
     retrieved_chunks: list[dict[str, Any]]
     has_context: bool
-    route: Literal["generate", "fallback"]
+    route: Literal["generate", "fallback", "invalid_question"]
     answer: str
     trace: Annotated[list[TraceStep], operator.add]
