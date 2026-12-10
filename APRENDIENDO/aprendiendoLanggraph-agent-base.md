@@ -24,9 +24,10 @@ En producción, si no puedes ver **por qué** el agente respondió lo que respon
 
 | Pieza | Qué es | En nuestro agente |
 | --- | --- | --- |
-| **Estado (`AgentState`)** | La "carpeta compartida" que viaja de nodo en nodo (`TypedDict`). | Guarda `run_id`, `question`, `retrieved_chunks`, `has_context`, `route`, `answer` y `trace`. |
-| **Nodos** | Funciones pequeñas con **una sola responsabilidad** que leen el estado y devuelven solo los campos que actualizan. | `retrieve`, `generate` y `fallback`. |
-| **Aristas condicionales** | Reglas explícitas que deciden qué nodo va después según el estado. | `route_after_retrieve` elige `"generate"` o `"fallback"`. |
+| **Estado (`AgentState`)** | La "carpeta compartida" que viaja de nodo en nodo (`TypedDict`). | Guarda `run_id`, `question`, `is_valid_question`, `retrieved_chunks`, `has_context`, `route`, `answer` y `trace`. |
+| **Nodos** | Funciones pequeñas con **una sola responsabilidad** que leen el estado y devuelven solo los campos que actualizan. | `receive_question`, `invalid_question`, `retrieve`, `generate` y `fallback`. |
+| **Aristas condicionales** | Reglas explícitas que deciden qué nodo va después según el estado. | `route_after_receive` (`retrieve` vs `invalid_question`) y `route_after_retrieve` (`generate` vs `fallback`). |
+| **Checkpointing (`MemorySaver`)** | Guarda un snapshot del estado tras cada transición usando `thread_id`. | Permite inspeccionar o retomar corridas con `get_agent_checkpoints()`. |
 | **Reducer (`operator.add`)** | Indica a LangGraph que **acumule** una lista en vez de sobrescribirla. | `trace: Annotated[list[TraceStep], operator.add]` va sumando un paso por cada nodo ejecutado. |
 
 ---
@@ -37,11 +38,15 @@ En producción, si no puedes ver **por qué** el agente respondió lo que respon
 START
   │
   ▼
-[ retrieve ]  ──(llama a data/pipelines/rag.py:retrieve)
+[ receive_question ]  ──(valida y limpia la pregunta)
   │
-  ├── has_context = True  ──▶ [ generate ] ──(llama a generate_answer)──▶ END
+  ├── is_valid_question = False ──▶ [ invalid_question ] ──(0 llamadas RAG/LLM)──▶ END
   │
-  └── has_context = False ──▶ [ fallback ] ──(respuesta segura, 0 llamadas al LLM)──▶ END
+  └── is_valid_question = True  ──▶ [ retrieve ] ──(llama a data/pipelines/rag.py:retrieve)
+                                      │
+                                      ├── has_context = True  ──▶ [ generate ] ──▶ END
+                                      │
+                                      └── has_context = False ──▶ [ fallback ] ──▶ END
 ```
 
 Fíjate en un detalle clave: **no reescribimos ni duplicamos el RAG**. Los nodos simplemente envuelven `retrieve()` y `generate_answer()` que ya existían, y añaden registro de tiempos, fuentes y ruta tomada.
@@ -102,16 +107,17 @@ En el caso 2 se ve al instante que el agente **ni siquiera llamó al LLM**: ahor
 
 ## 🧪 Cómo probamos cada pieza sin Qdrant ni LLM en vivo
 
-En `tests/agents/test_sales_assistant_graph.py` usamos funciones stub en memoria para comprobar:
-- Cada nodo por separado (`retrieve_node`, `generate_node`, `fallback_node`).
-- La decisión pura `route_after_retrieve`.
-- El grafo compilado en ambas ramas (`["retrieve", "generate"]` y `["retrieve", "fallback"]`, verificando que en `fallback` el LLM tiene `0` llamadas).
-- La escritura del archivo de trazas JSONL.
+En `tests/agents/test_sales_assistant_graph.py` y en `tests/pipelines/test_agent_evals.py` usamos stubs en memoria y trazas JSONL reales para comprobar:
+- Cada nodo por separado (`receive_question`, `invalid_question`, `retrieve`, `generate`, `fallback`).
+- Las decisiones puras `route_after_receive` y `route_after_retrieve`.
+- El grafo compilado en todas sus ramas (y que en `fallback` e `invalid_question` el LLM tiene `0` llamadas).
+- El historial de checkpoints con `MemorySaver` y `get_agent_checkpoints()`.
+- **4 evals sobre el trace JSONL** en `tests/pipelines/test_agent_evals.py`, incluyendo anclaje real contra los documentos de `docs/company-knowledge-base/`.
 
 Para ejecutarlas:
 
 ```powershell
-uv run --project services/api python -m pytest tests/agents/test_sales_assistant_graph.py tests/pipelines/test_rag.py -v
+uv run --project services/api python -m pytest tests/pipelines/test_agent_evals.py tests/pipelines/test_rag.py tests/agents/test_sales_assistant_graph.py -v
 uv run --project services/api pytest -c services/api/pyproject.toml services/api/tests/test_knowledge.py -v
 ```
 

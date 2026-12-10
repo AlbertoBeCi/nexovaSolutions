@@ -32,10 +32,13 @@ agents/<DOMINIO>/
 
 ```mermaid
 flowchart LR
-    START([START]) --> retrieve[retrieve]
+    START([START]) --> receive[receive_question]
+    receive -->|is_valid = true| retrieve[retrieve]
+    receive -->|is_valid = false| invalid[invalid_question]
     retrieve -->|has_context = true| generate[generate]
     retrieve -->|has_context = false| fallback[fallback]
-    generate --> END([END])
+    invalid --> END([END])
+    generate --> END
     fallback --> END
 ```
 
@@ -168,12 +171,13 @@ def run_agent(question: str, *, graph=None, persist: bool = True, trace_path=Non
 
 - [ ] Instalar `langgraph` con `uv add --directory <servicio> langgraph` (nunca `pip install`).
 - [ ] Verificar que `retrieve()` y `generate_answer()` no se duplican: el grafo solo orquesta.
+- [ ] Compilar el grafo con `MemorySaver` (`checkpointer=...`) y pasar `thread_id` en `invoke()` para inspeccionar checkpoints.
 - [ ] Ignorar en `.gitignore` el archivo local de trazas (`data/eval/agent_traces.jsonl`).
 - [ ] Conectar el endpoint HTTP a `run_agent()` manteniendo el contrato público sin filtrar chunks crudos ni trazas al cliente.
 - [ ] Añadir `agents/<DOMINIO>/` al `Dockerfile` del servicio si el backend se empaqueta en contenedor.
-- [ ] Escribir pruebas unitarias con stubs en memoria para:
-  - cada nodo por separado (`retrieve`, `generate`, `fallback`),
-  - la transición condicional (`route_after_retrieve`),
-  - la rama `generate` (ambos nodos ejecutados),
-  - la rama `fallback` (el LLM **no** se llama),
-  - la persistencia de la traza JSONL.
+- [ ] Escribir pruebas unitarias + evals en `tests/pipelines/` sobre el trace JSONL para:
+  - cada nodo por separado (`receive_question`, `retrieve`, `generate`, `fallback`, `invalid_question`),
+  - las transiciones condicionales (`route_after_receive`, `route_after_retrieve`),
+  - la rama `generate` con anclaje real al dominio,
+  - la rama `fallback` e `invalid_question` (el LLM **no** se llama),
+  - el historial de checkpoints y la persistencia JSONL.
