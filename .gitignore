@@ -19,4 +19,6 @@ services/incident-manager-api/data/
 /data/raw/business-performance/
 /data/raw/telemetry_*.csv
 /data/eval/business-performance/
+data/eval/agent_traces.jsonl
+agents/_template/langgraph-rag-template.md
 *.egg-info/

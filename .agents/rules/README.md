@@ -41,6 +41,7 @@ description: "Descripción breve de la regla."
 | Regla | Trigger / Alcance |
 | --- | --- |
 | [`idioma-y-dominio.md`](./idioma-y-dominio.md) | `always_on` |
+| [`commits-atomicos.md`](./commits-atomicos.md) | `always_on` |
 | [`uis.md`](./uis.md) | `glob` — `uis/**` |
 | [`services.md`](./services.md) | `glob` — `services/**` |
 | [`testing.md`](./testing.md) | `glob` — `services/**, uis/**, packages/**` |
