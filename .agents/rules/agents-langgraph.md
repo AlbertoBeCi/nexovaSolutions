@@ -17,8 +17,9 @@ Recoge los aprendizajes obligatorios para evitar fugas de credenciales, desajust
    - Usa un `ContextVar` con `try / finally: reset(...)` alrededor de `compiled.invoke(...)`.
 2. **Frontera del LLM: proyección de campos y recorte de volumen.**
    - Antes de enviar el resultado de una tool al LLM, proyecta únicamente los campos públicos permitidos (excluye texto libre sensible como `description`) y acota el número de elementos de las listas.
-3. **Sin datos operativos en trazas JSONL.**
-   - En respuestas provenientes de tools (`route == "tool_answer"`), redacta `answer_preview` (`"[redacted_operational_output]"`) en `agent_traces.jsonl` para no persistir datos operativos en texto plano.
+3. **Redacción de respuestas operativas en trazas JSONL.**
+   - En `route == "tool_answer"`, `persist_trace` redacta `answer_preview` como `"[redacted_operational_output]"` para no persistir respuestas operativas ni contenido devuelto por las tools en `agent_traces.jsonl`.
+   - Se conservan únicamente los metadatos de auditoría de enrutamiento (`run_id`, `timestamp`, `question`, `intent`, `tool_name`, `route`, `has_context`, `chunk_count`, `sources` y `trace` con `args`/`status_code`), sin `tool_result` ni credenciales.
 4. **Reset de campos efímeros al reutilizar `thread_id`.**
    - `run_agent()` debe inicializar explícitamente `tool_name=""`, `tool_args={}`, `tool_result={}`, `tool_ok=False` y `tool_error=""` en `initial_state` para que una corrida RAG posterior no herede valores de una corrida previa de tool.
 5. **Fidelidad a enums y esquemas reales del backend.**
