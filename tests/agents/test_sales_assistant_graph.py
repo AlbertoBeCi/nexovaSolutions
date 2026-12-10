@@ -121,6 +121,7 @@ def test_compiled_graph_generate_branch_reuses_rag_functions_once():
     assert final_state["has_context"] is True
     assert [step["node"] for step in final_state["trace"]] == [
         "receive_question",
+        "classify_intent",
         "retrieve",
         "generate",
     ]
@@ -154,6 +155,7 @@ def test_compiled_graph_fallback_branch_skips_llm():
     assert final_state["answer"] == INSUFFICIENT_CONTEXT_ANSWER
     assert [step["node"] for step in final_state["trace"]] == [
         "receive_question",
+        "classify_intent",
         "retrieve",
         "fallback",
     ]
@@ -182,6 +184,7 @@ def test_run_agent_persists_jsonl_trace(tmp_path: Path):
     assert record["chunk_count"] == 1
     assert [step["node"] for step in record["trace"]] == [
         "receive_question",
+        "classify_intent",
         "retrieve",
         "generate",
     ]

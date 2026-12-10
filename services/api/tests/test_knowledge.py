@@ -12,7 +12,7 @@ def test_knowledge_query_requires_authentication(anon_client):
 def test_knowledge_query_returns_only_generated_answer(user_client, monkeypatch):
     seen = []
 
-    def fake_run_agent(question: str):
+    def fake_run_agent(question: str, **kwargs):
         seen.append(question)
         return {
             "run_id": "abc123def456",
@@ -45,7 +45,7 @@ def test_knowledge_query_rejects_extra_fields_and_blank_question(user_client):
 
 
 def test_knowledge_query_hides_internal_errors_when_agent_fails(user_client, monkeypatch):
-    def failing_run_agent(question: str):
+    def failing_run_agent(question: str, **kwargs):
         raise RuntimeError("internal secret boom")
 
     monkeypatch.setattr("routes.knowledge.run_agent", failing_run_agent)
