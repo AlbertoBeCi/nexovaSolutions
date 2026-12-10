@@ -239,7 +239,7 @@ def make_incidents_tool_node(
 ) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
     """Crea el nodo que consulta en tiempo real el gestor de incidencias."""
 
-    def incidents_tool_node(state: AgentState, config: RunnableConfig | None = None) -> dict[str, Any]:
+    def incidents_tool_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         started = time.perf_counter()
         args = dict(state.get("tool_args") or {})
         token = _extract_auth_token(config, auth_token)
@@ -283,7 +283,7 @@ def make_inventory_tool_node(
 ) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
     """Crea el nodo que consulta en tiempo real el stock de inventario."""
 
-    def inventory_tool_node(state: AgentState, config: RunnableConfig | None = None) -> dict[str, Any]:
+    def inventory_tool_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         started = time.perf_counter()
         args = dict(state.get("tool_args") or {})
         token = _extract_auth_token(config, auth_token)
