@@ -1,4 +1,4 @@
-"""Construccion y ejecucion del grafo LangGraph para el asistente comercial."""
+"""Construccion y ejecucion del grafo LangGraph para el asistente comercial y operativo."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,18 +11,30 @@ from openai import OpenAI
 from qdrant_client import QdrantClient
 
 from agents.sales_assistant.nodes import (
+    ClassifierFn,
     GenerateFn,
     RetrieveFn,
+    ToolAnswerFn,
+    ToolFn,
     fallback_node,
     invalid_question_node,
+    make_classify_intent_node,
+    make_generate_from_tool_node,
     make_generate_node,
+    make_incidents_tool_node,
+    make_inventory_tool_node,
     make_retrieve_node,
     receive_question_node,
+    route_after_classify,
     route_after_receive,
     route_after_retrieve,
+    route_after_tool,
+    tool_error_recovery_node,
 )
 from agents.sales_assistant.state import AgentState
 from agents.sales_assistant.tracing import logger, persist_trace
+from agents.tools.incidents_tool import query_incidents
+from agents.tools.inventory_tool import query_inventory
 from data.pipelines.rag import DEFAULT_MIN_SCORE, generate_answer, retrieve
 
 
@@ -30,44 +42,87 @@ def build_sales_assistant_graph(
     *,
     retrieve_fn: RetrieveFn | None = None,
     generate_fn: GenerateFn | None = None,
+    classifier_fn: ClassifierFn | None = None,
+    incidents_fn: ToolFn | None = None,
+    inventory_fn: ToolFn | None = None,
+    tool_answer_fn: ToolAnswerFn | None = None,
     k: int = 5,
     min_score: float = DEFAULT_MIN_SCORE,
     qdrant_client: QdrantClient | None = None,
     embedding_client: OpenAI | None = None,
     llm_client: OpenAI | None = None,
+    auth_token: str | None = None,
+    incidents_base_url: str | None = None,
+    inventory_base_url: str | None = None,
+    http_client: Any | None = None,
     checkpointer: Any | None = None,
 ) -> Any:
-    """Compila el `StateGraph` del asistente comercial con checkpointing y nodos desacoplados."""
+    """Compila el `StateGraph` con RAG + tools reales de incidentes e inventario."""
     graph = StateGraph(AgentState)
-
-    retrieve_node = make_retrieve_node(
-        retrieve_fn or retrieve,
-        k=k,
-        min_score=min_score,
-        client=qdrant_client,
-        embedding_client=embedding_client,
-    )
-    generate_node = make_generate_node(
-        generate_fn or generate_answer,
-        llm_client=llm_client,
-    )
 
     graph.add_node("receive_question", receive_question_node)
     graph.add_node("invalid_question", invalid_question_node)
-    graph.add_node("retrieve", retrieve_node)
-    graph.add_node("generate", generate_node)
+    graph.add_node("classify_intent", make_classify_intent_node(classifier_fn))
+    graph.add_node(
+        "retrieve",
+        make_retrieve_node(
+            retrieve_fn or retrieve,
+            k=k,
+            min_score=min_score,
+            client=qdrant_client,
+            embedding_client=embedding_client,
+        ),
+    )
+    graph.add_node(
+        "generate",
+        make_generate_node(generate_fn or generate_answer, llm_client=llm_client),
+    )
     graph.add_node("fallback", fallback_node)
+    graph.add_node(
+        "incidents_tool",
+        make_incidents_tool_node(
+            incidents_fn or query_incidents,
+            auth_token=auth_token,
+            base_url=incidents_base_url,
+            client=http_client,
+        ),
+    )
+    graph.add_node(
+        "inventory_tool",
+        make_inventory_tool_node(
+            inventory_fn or query_inventory,
+            auth_token=auth_token,
+            base_url=inventory_base_url,
+            client=http_client,
+        ),
+    )
+    graph.add_node(
+        "generate_from_tool",
+        make_generate_from_tool_node(tool_answer_fn, llm_client=llm_client),
+    )
+    graph.add_node("tool_error_recovery", tool_error_recovery_node)
 
     graph.add_edge(START, "receive_question")
     graph.add_conditional_edges(
         "receive_question",
         route_after_receive,
         {
-            "retrieve": "retrieve",
+            "classify_intent": "classify_intent",
             "invalid_question": "invalid_question",
         },
     )
     graph.add_edge("invalid_question", END)
+
+    graph.add_conditional_edges(
+        "classify_intent",
+        route_after_classify,
+        {
+            "retrieve": "retrieve",
+            "incidents_tool": "incidents_tool",
+            "inventory_tool": "inventory_tool",
+        },
+    )
+
     graph.add_conditional_edges(
         "retrieve",
         route_after_retrieve,
@@ -78,6 +133,25 @@ def build_sales_assistant_graph(
     )
     graph.add_edge("generate", END)
     graph.add_edge("fallback", END)
+
+    graph.add_conditional_edges(
+        "incidents_tool",
+        route_after_tool,
+        {
+            "generate_from_tool": "generate_from_tool",
+            "tool_error_recovery": "tool_error_recovery",
+        },
+    )
+    graph.add_conditional_edges(
+        "inventory_tool",
+        route_after_tool,
+        {
+            "generate_from_tool": "generate_from_tool",
+            "tool_error_recovery": "tool_error_recovery",
+        },
+    )
+    graph.add_edge("generate_from_tool", END)
+    graph.add_edge("tool_error_recovery", END)
 
     active_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
     return graph.compile(checkpointer=active_checkpointer)
@@ -94,6 +168,7 @@ def run_agent(
     *,
     graph: Any | None = None,
     thread_id: str | None = None,
+    auth_token: str | None = None,
     persist: bool = True,
     trace_path: Path | None = None,
     **graph_kwargs: Any,
@@ -112,14 +187,21 @@ def run_agent(
         "trace": [],
     }
 
-    config = {"configurable": {"thread_id": effective_thread_id}}
-    final_state: AgentState = compiled.invoke(initial_state, config=config)
+    configurable: dict[str, Any] = {"thread_id": effective_thread_id}
+    if auth_token:
+        configurable["auth_token"] = auth_token
+
+    final_state: AgentState = compiled.invoke(
+        initial_state,
+        config={"configurable": configurable},
+    )
 
     trace_steps = final_state.get("trace") or []
     logger.info(
-        "agent_run_completed run_id=%s thread_id=%s route=%s chunks=%d steps=%d",
+        "agent_run_completed run_id=%s thread_id=%s intent=%s route=%s chunks=%d steps=%d",
         run_id,
         effective_thread_id,
+        final_state.get("intent", "?"),
         final_state.get("route", "?"),
         len(final_state.get("retrieved_chunks") or []),
         len(trace_steps),

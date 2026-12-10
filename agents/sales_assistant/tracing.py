@@ -71,6 +71,8 @@ def persist_trace(
         "run_id": state.get("run_id", ""),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "question": state.get("question", ""),
+        "intent": state.get("intent", ""),
+        "tool_name": state.get("tool_name", ""),
         "route": state.get("route", ""),
         "has_context": bool(state.get("has_context", False)),
         "chunk_count": len(chunks),
