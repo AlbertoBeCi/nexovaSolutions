@@ -20,6 +20,7 @@ COPY --from=monorepo data/process/__init__.py /workspace/data/process/__init__.p
 COPY --from=monorepo docs/company-knowledge-base/ /workspace/docs/company-knowledge-base/
 COPY --from=monorepo agents/__init__.py /workspace/agents/__init__.py
 COPY --from=monorepo agents/sales_assistant/ /workspace/agents/sales_assistant/
+COPY --from=monorepo agents/tools/ /workspace/agents/tools/
 COPY --from=monorepo shared/incidents_analysis.py /workspace/shared/incidents_analysis.py
 COPY --from=monorepo packages/shared/nexova_shared /workspace/packages/shared/nexova_shared
 

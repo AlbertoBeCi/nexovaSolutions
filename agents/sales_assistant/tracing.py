@@ -67,15 +67,23 @@ def persist_trace(
     target = resolve_trace_path(trace_path)
     chunks = state.get("retrieved_chunks") or []
     answer = state.get("answer") or ""
+    route = state.get("route", "")
+    answer_preview = (
+        "[redacted_operational_output]"
+        if route == "tool_answer"
+        else answer[:160]
+    )
     record = {
         "run_id": state.get("run_id", ""),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "question": state.get("question", ""),
-        "route": state.get("route", ""),
+        "intent": state.get("intent", ""),
+        "tool_name": state.get("tool_name", ""),
+        "route": route,
         "has_context": bool(state.get("has_context", False)),
         "chunk_count": len(chunks),
         "sources": extract_chunk_sources(chunks),
-        "answer_preview": answer[:160],
+        "answer_preview": answer_preview,
         "trace": state.get("trace") or [],
     }
     try:

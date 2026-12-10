@@ -37,6 +37,7 @@ def test_eval_1_trace_node_order_for_valid_question(tmp_path: Path):
     assert record["route"] == "generate"
     assert [step["node"] for step in record["trace"]] == [
         "receive_question",
+        "classify_intent",
         "retrieve",
         "generate",
     ]
@@ -105,6 +106,7 @@ def test_eval_3_trace_routes_to_fallback_without_llm_when_no_context(tmp_path: P
     assert record["chunk_count"] == 0
     assert [step["node"] for step in record["trace"]] == [
         "receive_question",
+        "classify_intent",
         "retrieve",
         "fallback",
     ]
@@ -136,3 +138,212 @@ def test_eval_4_empty_question_short_circuits_and_records_checkpoints(tmp_path: 
         "invalid_question",
     ]
     assert len(checkpoints) >= 2
+
+
+def test_eval_5_autonomous_routing_to_incidents_tool(tmp_path: Path):
+    """Eval 5: decide autonomamente consultar incidents_tool ante pregunta de ticket en vivo."""
+    trace_file = tmp_path / "agent_traces.jsonl"
+    seen_args = {}
+
+    def fake_incidents(**kwargs):
+        seen_args.update(kwargs)
+        return {
+            "ok": True,
+            "tool": "incidents_tool",
+            "status_code": 200,
+            "data": {
+                "id": 482,
+                "title": "Fallo acceso VPN",
+                "status": "in_progress",
+                "branch": "Valencia",
+                "category": "infraestructura",
+            },
+        }
+
+    graph = build_sales_assistant_graph(
+        incidents_fn=fake_incidents,
+        tool_answer_fn=lambda q, name, res: f"El ticket #{res['data']['id']} ({res['data']['title']}) está En progreso.",
+    )
+    final_state = run_agent(
+        "¿En qué estado está el ticket 482?",
+        graph=graph,
+        persist=True,
+        trace_path=trace_file,
+    )
+    record = _read_last_trace(trace_file)
+
+    assert seen_args.get("incident_id") == 482
+    assert record["intent"] == "incidents_tool"
+    assert record["tool_name"] == "incidents_tool"
+    assert record["route"] == "tool_answer"
+    assert [step["node"] for step in record["trace"]] == [
+        "receive_question",
+        "classify_intent",
+        "incidents_tool",
+        "generate_from_tool",
+    ]
+    assert "482" in final_state["answer"]
+    assert "En progreso" in final_state["answer"]
+
+
+def test_eval_6_autonomous_routing_to_inventory_tool(tmp_path: Path):
+    """Eval 6: decide autonomamente consultar inventory_tool ante pregunta de stock."""
+    trace_file = tmp_path / "agent_traces.jsonl"
+    seen_args = {}
+
+    def fake_inventory(**kwargs):
+        seen_args.update(kwargs)
+        return {
+            "ok": True,
+            "tool": "inventory_tool",
+            "status_code": 200,
+            "data": {
+                "matches": [
+                    {"name": "MacBook Pro 14", "sku": "MBP-14", "office": "Valencia", "current_stock": 6}
+                ],
+                "total_products": 1,
+            },
+        }
+
+    graph = build_sales_assistant_graph(
+        inventory_fn=fake_inventory,
+        tool_answer_fn=lambda q, name, res: f"Hay {res['data']['matches'][0]['current_stock']} unidades en Valencia.",
+    )
+    final_state = run_agent(
+        "¿Tenemos stock de MacBook en Valencia?",
+        graph=graph,
+        persist=True,
+        trace_path=trace_file,
+    )
+    record = _read_last_trace(trace_file)
+
+    assert seen_args.get("office") == "Valencia"
+    assert record["intent"] == "inventory_tool"
+    assert record["tool_name"] == "inventory_tool"
+    assert record["route"] == "tool_answer"
+    assert [step["node"] for step in record["trace"]] == [
+        "receive_question",
+        "classify_intent",
+        "inventory_tool",
+        "generate_from_tool",
+    ]
+    assert "6 unidades" in final_state["answer"]
+
+
+def test_eval_7_explicit_tool_error_recovery_when_service_unavailable(tmp_path: Path):
+    """Eval 7: si la tool falla o no hay servicio, enruta a tool_error_recovery sin romper."""
+    trace_file = tmp_path / "agent_traces.jsonl"
+    llm_calls = {"count": 0}
+
+    def fail_if_called(*args, **kwargs):
+        llm_calls["count"] += 1
+        raise AssertionError("No debe llamarse al LLM en tool_error_recovery.")
+
+    def down_incidents(**kwargs):
+        return {
+            "ok": False,
+            "tool": "incidents_tool",
+            "error_type": "unavailable",
+            "error_message": "El servicio del gestor de incidencias no esta disponible en este momento.",
+            "status_code": None,
+        }
+
+    graph = build_sales_assistant_graph(
+        incidents_fn=down_incidents,
+        tool_answer_fn=fail_if_called,
+    )
+    final_state = run_agent(
+        "¿En qué estado está el ticket 482?",
+        graph=graph,
+        persist=True,
+        trace_path=trace_file,
+    )
+    record = _read_last_trace(trace_file)
+
+    assert llm_calls["count"] == 0
+    assert record["route"] == "tool_error_recovery"
+    assert [step["node"] for step in record["trace"]] == [
+        "receive_question",
+        "classify_intent",
+        "incidents_tool",
+        "tool_error_recovery",
+    ]
+    assert record["trace"][-1]["details"]["llm_called"] is False
+    assert "no esta disponible" in final_state["answer"]
+
+
+def test_eval_8_auth_token_is_never_persisted_in_traces(tmp_path: Path):
+    """Eval 8: el token de sesion viaja a la tool pero nunca se guarda en agent_traces.jsonl."""
+    trace_file = tmp_path / "agent_traces.jsonl"
+    captured = {}
+
+    def fake_incidents(**kwargs):
+        captured["auth_token"] = kwargs.get("auth_token")
+        return {
+            "ok": True,
+            "tool": "incidents_tool",
+            "status_code": 200,
+            "data": {
+                "id": 482,
+                "title": "Ticket demo",
+                "description": "Texto libre sensible que no debe llegar al LLM",
+                "status": "open",
+                "branch": "miami_office",
+                "category": "technical_failure",
+            },
+        }
+
+    seen_llm_data = {}
+
+    def capture_tool_answer(q, name, res):
+        seen_llm_data["data"] = res["data"]
+        return "Ticket #482 Abierta."
+
+    graph = build_sales_assistant_graph(
+        incidents_fn=fake_incidents,
+        tool_answer_fn=capture_tool_answer,
+    )
+    run_agent(
+        "¿Estado del ticket 482?",
+        graph=graph,
+        thread_id="sec-thread-1",
+        auth_token="super-secret-jwt-token",
+        persist=True,
+        trace_path=trace_file,
+    )
+
+    assert captured["auth_token"] == "super-secret-jwt-token"
+    assert "description" not in seen_llm_data["data"]
+    raw_trace = trace_file.read_text(encoding="utf-8")
+    assert "super-secret-jwt-token" not in raw_trace
+    assert "[redacted_operational_output]" in raw_trace
+    checkpoints = get_agent_checkpoints(graph, "sec-thread-1")
+    assert "super-secret-jwt-token" not in repr(checkpoints)
+
+
+def test_eval_9_routing_edge_cases_and_thread_reuse(tmp_path: Path):
+    """Eval 9: distingue politicas (RAG) de consultas vivas, filtra stopwords y limpia estado en thread reutilizado."""
+    trace_file = tmp_path / "agent_traces.jsonl"
+    seen_inv = {}
+
+    def fake_inventory(**kwargs):
+        seen_inv.update(kwargs)
+        return {"ok": True, "tool": "inventory_tool", "status_code": 200, "data": {"matches": [], "total_products": 0}}
+
+    graph = build_sales_assistant_graph(
+        retrieve_fn=lambda q, **kw: [{"source_document": "hiring-process-sla", "section": "SLA", "chunk_index": 0, "text": "SLA"}],
+        generate_fn=lambda q, ctx, **kw: "Respuesta RAG sobre SLA.",
+        inventory_fn=fake_inventory,
+        tool_answer_fn=lambda q, name, res: "Sin stock.",
+    )
+
+    # 1) Consulta generica de inventario: no pasa 'productos' como product_query
+    run_agent("¿Qué productos hay en inventario en Miami?", graph=graph, thread_id="reuse-1", persist=True, trace_path=trace_file)
+    assert seen_inv.get("office") == "Miami"
+    assert "product_query" not in seen_inv
+
+    # 2) Consulta de politica/SLA con palabra 'incidencias' va al RAG y limpia tool_name en el mismo thread_id
+    rag_state = run_agent("¿Cuál es el SLA de incidencias?", graph=graph, thread_id="reuse-1", persist=True, trace_path=trace_file)
+    assert rag_state["intent"] == "rag"
+    assert rag_state["tool_name"] == ""
+    assert rag_state["route"] == "generate"

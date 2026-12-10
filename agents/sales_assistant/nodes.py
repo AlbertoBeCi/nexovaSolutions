@@ -1,7 +1,10 @@
-"""Nodos de una sola responsabilidad y transiciones del grafo comercial."""
+"""Nodos de una sola responsabilidad y transiciones del grafo comercial y operativo."""
 from __future__ import annotations
 
+import json
+import re
 import time
+from contextvars import ContextVar, Token
 from typing import Any, Callable, Literal
 
 from openai import OpenAI
@@ -9,19 +12,177 @@ from qdrant_client import QdrantClient
 
 from agents.sales_assistant.state import AgentState
 from agents.sales_assistant.tracing import build_trace_step, extract_chunk_sources
+from agents.tools.incidents_tool import ToolResult, query_incidents
+from agents.tools.inventory_tool import query_inventory
 from data.pipelines.rag import (
     DEFAULT_MIN_SCORE,
     INSUFFICIENT_CONTEXT_ANSWER,
     generate_answer,
     retrieve,
 )
+from data.process.rag import get_generation_model, get_llm_client
 
 RetrieveFn = Callable[..., list[dict[str, Any]]]
 GenerateFn = Callable[..., str]
+ClassifierFn = Callable[[str], tuple[Literal["rag", "incidents_tool", "inventory_tool"], dict[str, Any]]]
+ToolFn = Callable[..., ToolResult]
+ToolAnswerFn = Callable[[str, str, dict[str, Any]], str]
 
 INVALID_QUESTION_ANSWER = (
     "Por favor, escribe una pregunta comercial válida de al menos 2 caracteres para poder ayudarte."
 )
+
+INCIDENT_STATUS_LABELS: dict[str, str] = {
+    "open": "Abierta",
+    "in_progress": "En curso",
+    "resolved": "Resuelta",
+    "discarded": "Descartada",
+}
+
+_AUTH_TOKEN_CTX: ContextVar[str | None] = ContextVar("nexova_agent_auth_token", default=None)
+
+
+def set_invocation_auth_token(token: str | None) -> Token[str | None]:
+    """Almacena el JWT en contexto de ejecucion sin serializarlo en checkpoints."""
+    return _AUTH_TOKEN_CTX.set(token)
+
+
+def reset_invocation_auth_token(ctx_token: Token[str | None]) -> None:
+    """Restaura el contexto de token tras completar la invocacion del grafo."""
+    _AUTH_TOKEN_CTX.reset(ctx_token)
+
+
+def get_invocation_auth_token() -> str | None:
+    """Obtiene el JWT del contexto actual de ejecucion si existe."""
+    return _AUTH_TOKEN_CTX.get()
+
+
+_INCIDENT_ID_RE = re.compile(
+    r"(?:ticket|incidencia|incidente|caso)\s*#?\s*(\d+)|#(\d+)",
+    re.IGNORECASE,
+)
+
+_POLICY_DOC_KEYWORDS = (
+    "politica",
+    "política",
+    "sla",
+    "tarifa",
+    "precio",
+    "garantia",
+    "garantía",
+    "contrato",
+    "descuento",
+)
+
+_TOOL_SYSTEM_PROMPT = """Eres un asistente operativo y de soporte interno de Nexova Solutions.
+Responde en español, de forma directa y precisa, basándote EXCLUSIVAMENTE en los datos reales devueltos por la herramienta externa.
+
+REGLAS OBLIGATORIAS:
+1. Nunca inventes IDs, cantidades, títulos, sedes ni estados que no aparezcan en los datos de la herramienta.
+2. Traduce siempre los estados crudos de incidencias al español:
+   - open -> Abierta
+   - in_progress -> En curso
+   - resolved -> Resuelta
+   - discarded -> Descartada
+3. Si una lista de resultados viene vacía, indícalo con claridad sin inventar registros."""
+
+
+def _detect_office(lowered: str) -> str | None:
+    if "valencia" in lowered:
+        return "Valencia"
+    if "miami" in lowered:
+        return "Miami"
+    return None
+
+
+def _detect_incident_branch(lowered: str) -> str | None:
+    if "miami" in lowered:
+        return "miami_office"
+    if "valencia" in lowered and "operaciones" in lowered:
+        return "valencia_operations"
+    if "valencia" in lowered or "central" in lowered:
+        return "central"
+    if "remoto" in lowered or "remote" in lowered:
+        return "remote"
+    return None
+
+
+def _extract_product_query(question: str) -> str | None:
+    cleaned = re.sub(
+        r"(¿|\?|\btenemos\b|\bhay\b|\bqueda\b|\bquedan\b|\bstock\b|\bde\b|\ben\b|"
+        r"\bvalencia\b|\bmiami\b|\binventario\b|\balmacen\b|\balmacén\b|\bdisponible\b|"
+        r"\bdisponibles\b|\bunidades\b|\bexistencias\b|\bcuanto\b|\bcuánto\b|"
+        r"\bcuantos\b|\bcuántos\b|\bdel\b|\bla\b|\bel\b|\blos\b|\blas\b|\bun\b|\buna\b|"
+        r"\bque\b|\bqué\b|\bproducto\b|\bproductos\b|\bactivo\b|\bactivos\b|"
+        r"\barticulo\b|\bartículo\b|\barticulos\b|\bartículos\b|\bequipo\b|\bequipos\b|"
+        r"\bmaterial\b|\bmostrar\b|\bdime\b|\blistar\b|\blista\b|\bcuales\b|\bcuáles\b|"
+        r"\btodo\b|\btodos\b|\btoda\b|\btodas\b|\bactual\b|\bactuales\b)",
+        " ",
+        question,
+        flags=re.IGNORECASE,
+    )
+    normalized = " ".join(cleaned.split()).strip(" .,;:")
+    return normalized or None
+
+
+def classify_intent_heuristic(
+    question: str,
+) -> tuple[Literal["rag", "incidents_tool", "inventory_tool"], dict[str, Any]]:
+    """Clasifica autonomamente si la consulta requiere RAG, tool de incidentes o inventario."""
+    lowered = question.lower()
+    office = _detect_office(lowered)
+
+    id_match = _INCIDENT_ID_RE.search(question)
+    if not id_match and any(kw in lowered for kw in _POLICY_DOC_KEYWORDS):
+        return "rag", {}
+
+    incident_keywords = ("ticket", "incidencia", "incidente", "incidencias", "incidentes")
+    if id_match or any(kw in lowered for kw in incident_keywords):
+        args: dict[str, Any] = {}
+        if id_match:
+            raw_id = id_match.group(1) or id_match.group(2)
+            args["incident_id"] = int(raw_id)
+        else:
+            if any(w in lowered for w in ("resumen", "totales", "cuantas", "cuántas", "summary")):
+                args["summary"] = True
+            if "abierta" in lowered or "abierto" in lowered or "abiertas" in lowered:
+                args["status"] = "open"
+            elif "progreso" in lowered or "curso" in lowered:
+                args["status"] = "in_progress"
+            elif "resuelta" in lowered or "resuelto" in lowered or "resueltas" in lowered:
+                args["status"] = "resolved"
+            elif any(w in lowered for w in ("descartada", "descartado", "descartadas", "cerrada", "cerrado", "cerradas")):
+                args["status"] = "discarded"
+            branch = _detect_incident_branch(lowered)
+            if branch:
+                args["branch"] = branch
+        return "incidents_tool", args
+
+    inventory_keywords = (
+        "stock",
+        "inventario",
+        "almacen",
+        "almacén",
+        "existencias",
+        "sku",
+        "portatil",
+        "portátil",
+        "laptop",
+        "macbook",
+        "monitor",
+        "teclado",
+        "silla",
+    )
+    if any(kw in lowered for kw in inventory_keywords):
+        inv_args: dict[str, Any] = {}
+        if office:
+            inv_args["office"] = office
+        product_query = _extract_product_query(question)
+        if product_query:
+            inv_args["product_query"] = product_query
+        return "inventory_tool", inv_args
+
+    return "rag", {}
 
 
 def receive_question_node(state: AgentState) -> dict[str, Any]:
@@ -45,20 +206,20 @@ def receive_question_node(state: AgentState) -> dict[str, Any]:
     }
 
 
-def route_after_receive(state: AgentState) -> Literal["retrieve", "invalid_question"]:
-    """Enruta a recuperacion si la pregunta es valida o a salida segura si esta vacia."""
+def route_after_receive(state: AgentState) -> Literal["classify_intent", "invalid_question"]:
+    """Enruta a clasificacion si la pregunta es valida o a salida segura si esta vacia."""
     if state.get("is_valid_question"):
-        return "retrieve"
+        return "classify_intent"
     return "invalid_question"
 
 
 def invalid_question_node(state: AgentState) -> dict[str, Any]:
-    """Nodo terminal cuando la pregunta llega vacia o invalida, sin invocar Qdrant ni LLM."""
+    """Nodo terminal cuando la pregunta llega vacia o invalida, sin invocar Qdrant, tools ni LLM."""
     started = time.perf_counter()
     step = build_trace_step(
         node="invalid_question",
         started_perf=started,
-        summary="Pregunta invalida; devuelto aviso claro sin ejecutar RAG ni LLM.",
+        summary="Pregunta invalida; devuelto aviso claro sin ejecutar RAG, tools ni LLM.",
         details={
             "route": "invalid_question",
             "retrieve_called": False,
@@ -68,6 +229,310 @@ def invalid_question_node(state: AgentState) -> dict[str, Any]:
     return {
         "route": "invalid_question",
         "answer": INVALID_QUESTION_ANSWER,
+        "trace": [step],
+    }
+
+
+def make_classify_intent_node(
+    classifier_fn: ClassifierFn | None = None,
+) -> Callable[[AgentState], dict[str, Any]]:
+    """Crea el nodo que decide autonomamente entre RAG, tool de incidentes o inventario."""
+    active_classifier = classifier_fn or classify_intent_heuristic
+
+    def classify_intent_node(state: AgentState) -> dict[str, Any]:
+        started = time.perf_counter()
+        intent, tool_args = active_classifier(state["question"])
+        step = build_trace_step(
+            node="classify_intent",
+            started_perf=started,
+            summary=f"Intencion clasificada como '{intent}'.",
+            details={
+                "intent": intent,
+                "tool_args": tool_args,
+            },
+        )
+        return {
+            "intent": intent,
+            "tool_args": tool_args,
+            "trace": [step],
+        }
+
+    return classify_intent_node
+
+
+def route_after_classify(
+    state: AgentState,
+) -> Literal["retrieve", "incidents_tool", "inventory_tool"]:
+    """Dirige la ejecucion hacia el RAG o hacia la herramienta externa correspondiente."""
+    intent = state.get("intent", "rag")
+    if intent == "incidents_tool":
+        return "incidents_tool"
+    if intent == "inventory_tool":
+        return "inventory_tool"
+    return "retrieve"
+
+
+def make_incidents_tool_node(
+    incidents_fn: ToolFn = query_incidents,
+    *,
+    auth_token: str | None = None,
+    base_url: str | None = None,
+    client: Any | None = None,
+) -> Callable[[AgentState], dict[str, Any]]:
+    """Crea el nodo que consulta en tiempo real el gestor de incidencias."""
+
+    def incidents_tool_node(state: AgentState) -> dict[str, Any]:
+        started = time.perf_counter()
+        args = dict(state.get("tool_args") or {})
+        token = get_invocation_auth_token() or auth_token
+        result = incidents_fn(
+            **args,
+            auth_token=token,
+            base_url=base_url,
+            client=client,
+        )
+        ok = bool(result.get("ok"))
+        error_msg = str(result.get("error_message") or "")
+        step = build_trace_step(
+            node="incidents_tool",
+            started_perf=started,
+            summary="Consulta a incidentes exitosa." if ok else f"Fallo en incidentes: {result.get('error_type', 'error')}.",
+            details={
+                "tool_name": "incidents_tool",
+                "tool_ok": ok,
+                "status_code": result.get("status_code"),
+                "error_type": result.get("error_type"),
+                "args": args,
+            },
+        )
+        return {
+            "tool_name": "incidents_tool",
+            "tool_result": dict(result),
+            "tool_ok": ok,
+            "tool_error": error_msg,
+            "trace": [step],
+        }
+
+    return incidents_tool_node
+
+
+def make_inventory_tool_node(
+    inventory_fn: ToolFn = query_inventory,
+    *,
+    auth_token: str | None = None,
+    base_url: str | None = None,
+    client: Any | None = None,
+) -> Callable[[AgentState], dict[str, Any]]:
+    """Crea el nodo que consulta en tiempo real el stock de inventario."""
+
+    def inventory_tool_node(state: AgentState) -> dict[str, Any]:
+        started = time.perf_counter()
+        args = dict(state.get("tool_args") or {})
+        token = get_invocation_auth_token() or auth_token
+        result = inventory_fn(
+            **args,
+            auth_token=token,
+            base_url=base_url,
+            client=client,
+        )
+        ok = bool(result.get("ok"))
+        error_msg = str(result.get("error_message") or "")
+        step = build_trace_step(
+            node="inventory_tool",
+            started_perf=started,
+            summary="Consulta a inventario exitosa." if ok else f"Fallo en inventario: {result.get('error_type', 'error')}.",
+            details={
+                "tool_name": "inventory_tool",
+                "tool_ok": ok,
+                "status_code": result.get("status_code"),
+                "error_type": result.get("error_type"),
+                "args": args,
+            },
+        )
+        return {
+            "tool_name": "inventory_tool",
+            "tool_result": dict(result),
+            "tool_ok": ok,
+            "tool_error": error_msg,
+            "trace": [step],
+        }
+
+    return inventory_tool_node
+
+
+def route_after_tool(
+    state: AgentState,
+) -> Literal["generate_from_tool", "tool_error_recovery"]:
+    """Enruta a generacion con el resultado de la tool o a recuperacion explicita ante fallo."""
+    if state.get("tool_ok"):
+        return "generate_from_tool"
+    return "tool_error_recovery"
+
+
+_INCIDENT_PUBLIC_FIELDS = (
+    "id",
+    "title",
+    "status",
+    "category",
+    "origin",
+    "branch",
+    "created_at",
+    "updated_at",
+)
+_INVENTORY_PUBLIC_FIELDS = ("name", "sku", "category", "office", "current_stock")
+
+
+def _sanitize_tool_data_for_llm(tool_name: str, data: Any) -> Any:
+    """Proyecta solo campos permitidos y acota volumen antes de cruzar la frontera del LLM."""
+    if tool_name == "incidents_tool":
+        if isinstance(data, dict):
+            if "id" in data:
+                return {k: data.get(k) for k in _INCIDENT_PUBLIC_FIELDS if k in data}
+            if isinstance(data.get("status"), dict):
+                return {
+                    dim: data[dim]
+                    for dim in ("status", "category", "origin", "branch")
+                    if isinstance(data.get(dim), dict)
+                }
+        if isinstance(data, list):
+            return [
+                {k: item.get(k) for k in _INCIDENT_PUBLIC_FIELDS if k in item}
+                for item in data[:10]
+                if isinstance(item, dict)
+            ]
+        return data
+    if tool_name == "inventory_tool" and isinstance(data, dict):
+        matches = data.get("matches") or []
+        return {
+            "matches": [
+                {k: item.get(k) for k in _INVENTORY_PUBLIC_FIELDS if k in item}
+                for item in matches[:15]
+                if isinstance(item, dict)
+            ],
+            "total_products": data.get("total_products", len(matches)),
+            "query": data.get("query"),
+            "office": data.get("office"),
+        }
+    return data
+
+
+def _format_tool_data_fallback(tool_name: str, data: Any) -> str:
+    if tool_name == "incidents_tool":
+        if isinstance(data, dict) and "id" in data:
+            status_label = INCIDENT_STATUS_LABELS.get(str(data.get("status")), str(data.get("status", "Desconocido")))
+            return (
+                f"Ticket #{data.get('id')}: \"{data.get('title', 'Sin titulo')}\" — "
+                f"Estado: {status_label} (Sede: {data.get('branch', '?')}, "
+                f"Categoría: {data.get('category', '?')})."
+            )
+        if isinstance(data, dict) and isinstance(data.get("status"), dict):
+            total = sum(int(v) for v in data["status"].values())
+            desglose = ", ".join(
+                f"{INCIDENT_STATUS_LABELS.get(k, k)}: {v}"
+                for k, v in data["status"].items()
+            )
+            return f"Resumen actual de incidencias ({total} en total): {desglose}."
+        if isinstance(data, list):
+            if not data:
+                return "No hay incidencias que coincidan con los filtros consultados."
+            return f"Se encontraron {len(data)} incidencias en el gestor."
+    if tool_name == "inventory_tool" and isinstance(data, dict):
+        matches = data.get("matches") or []
+        if not matches:
+            return "No se encontraron productos con ese criterio en el inventario actual."
+        lines = [
+            f"- {m.get('name')} (SKU {m.get('sku')}, {m.get('office')}): {m.get('current_stock')} uds."
+            for m in matches[:5]
+        ]
+        return "Stock actual consultado en inventario:\n" + "\n".join(lines)
+    return "Consulta completada sobre el servicio operativo de Nexova."
+
+
+def make_generate_from_tool_node(
+    tool_answer_fn: ToolAnswerFn | None = None,
+    *,
+    llm_client: OpenAI | None = None,
+) -> Callable[[AgentState], dict[str, Any]]:
+    """Crea el nodo que redacta la respuesta en espanol usando exclusivamente el resultado de la tool."""
+
+    def generate_from_tool_node(state: AgentState) -> dict[str, Any]:
+        started = time.perf_counter()
+        tool_name = state.get("tool_name", "tool")
+        tool_result = state.get("tool_result") or {}
+        raw_data = tool_result.get("data")
+        safe_data = _sanitize_tool_data_for_llm(tool_name, raw_data)
+
+        if tool_answer_fn is not None:
+            sanitized_result = {**tool_result, "data": safe_data}
+            answer = tool_answer_fn(state["question"], tool_name, sanitized_result)
+        else:
+            prompt = (
+                f"Herramienta consultada: {tool_name}\n"
+                f"Datos vivos devueltos (JSON):\n{json.dumps(safe_data, ensure_ascii=False, indent=2)}\n\n"
+                f"Pregunta del usuario:\n{state['question']}\n\n"
+                "Redacta una respuesta clara y fiel exclusivamente a los datos anteriores:"
+            )
+            try:
+                llm = llm_client or get_llm_client()
+                completion = llm.chat.completions.create(
+                    model=get_generation_model(),
+                    temperature=0.1,
+                    messages=[
+                        {"role": "system", "content": _TOOL_SYSTEM_PROMPT},
+                        {"role": "user", "content": prompt},
+                    ],
+                )
+                answer = (completion.choices[0].message.content or "").strip()
+            except Exception:
+                answer = ""
+            if not answer:
+                answer = _format_tool_data_fallback(tool_name, safe_data)
+
+        step = build_trace_step(
+            node="generate_from_tool",
+            started_perf=started,
+            summary=f"Respuesta generada a partir de {tool_name}.",
+            details={
+                "route": "tool_answer",
+                "tool_name": tool_name,
+                "answer_length": len(answer),
+            },
+        )
+        return {
+            "route": "tool_answer",
+            "answer": answer,
+            "trace": [step],
+        }
+
+    return generate_from_tool_node
+
+
+def tool_error_recovery_node(state: AgentState) -> dict[str, Any]:
+    """Ruta explicita de recuperacion cuando una tool falla, da timeout o no hay servicio."""
+    started = time.perf_counter()
+    tool_name = state.get("tool_name", "tool")
+    tool_result = state.get("tool_result") or {}
+    error_type = str(tool_result.get("error_type") or "unknown")
+    detail = state.get("tool_error") or "No fue posible consultar el servicio operativo en este momento."
+
+    answer = (
+        f"No pude obtener los datos en tiempo real ({detail}) "
+        "Por favor, verifica que el servicio correspondiente esté disponible o intenta nuevamente en unos instantes."
+    )
+    step = build_trace_step(
+        node="tool_error_recovery",
+        started_perf=started,
+        summary=f"Recuperacion ejecutada tras fallo '{error_type}' en {tool_name}.",
+        details={
+            "route": "tool_error_recovery",
+            "tool_name": tool_name,
+            "error_type": error_type,
+            "llm_called": False,
+        },
+    )
+    return {
+        "route": "tool_error_recovery",
+        "answer": answer,
         "trace": [step],
     }
 
