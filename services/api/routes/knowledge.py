@@ -15,7 +15,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from data.pipelines.rag import query as rag_query  # noqa: E402
+from agents.sales_assistant.graph import run_agent  # noqa: E402
 
 logger = logging.getLogger("knowledge")
 
@@ -44,7 +44,7 @@ def query_knowledge_base(
     payload: KnowledgeQueryRequest,
     current_user: CurrentUser,
 ) -> KnowledgeQueryResponse:
-    """Delega en `data/pipelines/rag.py:query()` y devuelve solo la respuesta generada."""
+    """Delega en el grafo LangGraph `run_agent()` y devuelve solo la respuesta generada."""
     client_ip = request.client.host if request.client else "unknown"
     enforce_rate_limit(f"knowledge:{current_user.id}:{client_ip}", 30, 60)
 
@@ -53,12 +53,18 @@ def query_knowledge_base(
         raise HTTPException(status_code=422, detail="La pregunta no puede estar vacia.")
 
     try:
-        answer = rag_query(question)
+        result = run_agent(question)
     except Exception as exc:
-        logger.exception("rag_query_failed error_type=%s", type(exc).__name__)
+        logger.exception("agent_query_failed error_type=%s", type(exc).__name__)
         raise HTTPException(
             status_code=503,
             detail="El asistente de conocimiento no esta disponible en este momento.",
         ) from exc
 
-    return KnowledgeQueryResponse(answer=answer)
+    logger.info(
+        "knowledge_query_served run_id=%s route=%s steps=%d",
+        result.get("run_id", "?"),
+        result.get("route", "?"),
+        len(result.get("trace") or []),
+    )
+    return KnowledgeQueryResponse(answer=result["answer"])
