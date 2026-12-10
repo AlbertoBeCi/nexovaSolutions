@@ -45,3 +45,4 @@ description: "Descripción breve de la regla."
 | [`uis.md`](./uis.md) | `glob` — `uis/**` |
 | [`services.md`](./services.md) | `glob` — `services/**` |
 | [`testing.md`](./testing.md) | `glob` — `services/**, uis/**, packages/**` |
+| [`agents-langgraph.md`](./agents-langgraph.md) | `glob` — `agents/**, tests/agents/**, tests/pipelines/**` |
