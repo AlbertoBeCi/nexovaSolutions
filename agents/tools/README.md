@@ -2,11 +2,6 @@
 
 > Versión en español disponible en [`README.es.md`](./README.es.md).
 
-Real HTTP tools consumed by `agents/sales_assistant` to query live operational services without duplicating or simulating data:
+MCP client adapter (`mcp_client.py`) using `langchain-mcp-adapters` (`MultiServerMCPClient` over Streamable HTTP) to connect the LangGraph agent to the authenticated MCP server in `mcps/nexova-ops-mcp/`.
 
-| Tool | Target Service | Default Env Var |
-| --- | --- | --- |
-| `incidents_tool.py` | `services/incident-manager-api` (`/api/incidents`) | `INCIDENT_MANAGER_URL` (`http://127.0.0.1:8001`) |
-| `inventory_tool.py` | `services/api` (`/inventory/products`) | `INVENTORY_API_URL` (`http://127.0.0.1:8000`) |
-
-All tools return a structured `ToolResult` (`ok`, `tool`, `data`, `error_type`, `error_message`, `status_code`) so timeouts, 404s, auth errors, or offline services route cleanly to `tool_error_recovery`.
+Legacy direct HTTP tools (`incidents_tool.py`, `inventory_tool.py`) have been removed in favor of the MCP server.

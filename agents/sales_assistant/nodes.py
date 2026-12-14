@@ -12,8 +12,11 @@ from qdrant_client import QdrantClient
 
 from agents.sales_assistant.state import AgentState
 from agents.sales_assistant.tracing import build_trace_step, extract_chunk_sources
-from agents.tools.incidents_tool import ToolResult, query_incidents
-from agents.tools.inventory_tool import query_inventory
+from agents.tools.mcp_client import (
+    ToolResult,
+    query_incidents_via_mcp,
+    query_inventory_via_mcp,
+)
 from data.pipelines.rag import (
     DEFAULT_MIN_SCORE,
     INSUFFICIENT_CONTEXT_ANSWER,
@@ -273,13 +276,13 @@ def route_after_classify(
 
 
 def make_incidents_tool_node(
-    incidents_fn: ToolFn = query_incidents,
+    incidents_fn: ToolFn = query_incidents_via_mcp,
     *,
     auth_token: str | None = None,
     base_url: str | None = None,
     client: Any | None = None,
 ) -> Callable[[AgentState], dict[str, Any]]:
-    """Crea el nodo que consulta en tiempo real el gestor de incidencias."""
+    """Crea el nodo que consulta el gestor de incidencias a traves del servidor MCP."""
 
     def incidents_tool_node(state: AgentState) -> dict[str, Any]:
         started = time.perf_counter()
@@ -317,13 +320,13 @@ def make_incidents_tool_node(
 
 
 def make_inventory_tool_node(
-    inventory_fn: ToolFn = query_inventory,
+    inventory_fn: ToolFn = query_inventory_via_mcp,
     *,
     auth_token: str | None = None,
     base_url: str | None = None,
     client: Any | None = None,
 ) -> Callable[[AgentState], dict[str, Any]]:
-    """Crea el nodo que consulta en tiempo real el stock de inventario."""
+    """Crea el nodo que consulta el stock de inventario a traves del servidor MCP."""
 
     def inventory_tool_node(state: AgentState) -> dict[str, Any]:
         started = time.perf_counter()
