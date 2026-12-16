@@ -8,6 +8,7 @@ import os
 from datetime import timedelta
 from typing import Any, Callable, TypedDict
 
+import httpx
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 
@@ -86,14 +87,43 @@ def _default_client_factory(
     headers: dict[str, str],
     timeout: float,
 ) -> MultiServerMCPClient:
+    bounded = timedelta(seconds=timeout)
     connection: dict[str, Any] = {
         "transport": "streamable_http",
         "url": url,
-        "timeout": timedelta(seconds=timeout),
+        "timeout": bounded,
+        "sse_read_timeout": bounded,
     }
     if headers:
         connection["headers"] = headers
     return MultiServerMCPClient({"nexova_ops": connection})
+
+
+def _extract_http_status(exc: BaseException) -> int | None:
+    """Inspecciona recursivamente ExceptionGroup/causas buscando codigos HTTP 401/403."""
+    visited: set[int] = set()
+    stack: list[BaseException] = [exc]
+    while stack:
+        current = stack.pop()
+        obj_id = id(current)
+        if obj_id in visited:
+            continue
+        visited.add(obj_id)
+
+        if isinstance(current, httpx.HTTPStatusError) and current.response is not None:
+            return int(current.response.status_code)
+        status_attr = getattr(current, "status_code", None)
+        if isinstance(status_attr, int):
+            return status_attr
+
+        sub = getattr(current, "exceptions", None)
+        if isinstance(sub, (list, tuple)):
+            stack.extend(sub)
+        if current.__cause__ is not None:
+            stack.append(current.__cause__)
+        if current.__context__ is not None:
+            stack.append(current.__context__)
+    return None
 
 
 async def _call_mcp_tool_async(
@@ -132,16 +162,19 @@ def invoke_mcp_tool(
 
     try:
         raw_output = _run_coro_sync(
-            _call_mcp_tool_async(
-                mcp_tool_name=mcp_tool_name,
-                arguments=arguments,
-                url=url,
-                headers=headers,
-                timeout=timeout,
-                client_factory=factory,
+            asyncio.wait_for(
+                _call_mcp_tool_async(
+                    mcp_tool_name=mcp_tool_name,
+                    arguments=arguments,
+                    url=url,
+                    headers=headers,
+                    timeout=timeout,
+                    client_factory=factory,
+                ),
+                timeout=timeout + 1.0,
             )
         )
-    except TimeoutError:
+    except (TimeoutError, asyncio.TimeoutError):
         return {
             "ok": False,
             "tool": tool_alias,
@@ -158,8 +191,9 @@ def invoke_mcp_tool(
             "status_code": None,
         }
     except Exception as exc:
+        http_status = _extract_http_status(exc)
         detail = str(exc)
-        if "401" in detail or "Unauthorized" in detail:
+        if http_status == 401 or "401" in detail or "Unauthorized" in detail:
             return {
                 "ok": False,
                 "tool": tool_alias,
@@ -167,7 +201,7 @@ def invoke_mcp_tool(
                 "error_message": "El servidor MCP rechazo las credenciales OAuth (401).",
                 "status_code": 401,
             }
-        if "403" in detail or "Forbidden" in detail:
+        if http_status == 403 or "403" in detail or "Forbidden" in detail:
             return {
                 "ok": False,
                 "tool": tool_alias,
@@ -224,7 +258,6 @@ def query_incidents_via_mcp(
     base_url: str | None = None,
     timeout: float = 5.0,
     client_factory: Callable[[str, dict[str, str], float], Any] | None = None,
-    **_unused: Any,
 ) -> ToolResult:
     """Consulta incidencias a traves de `incidents_get` o `incidents_list` del servidor MCP."""
     if incident_id is not None:
@@ -264,7 +297,6 @@ def query_inventory_via_mcp(
     base_url: str | None = None,
     timeout: float = 5.0,
     client_factory: Callable[[str, dict[str, str], float], Any] | None = None,
-    **_unused: Any,
 ) -> ToolResult:
     """Consulta stock de inventario (solo lectura) mediante `inventory_query_stock` en el servidor MCP."""
     arguments = {

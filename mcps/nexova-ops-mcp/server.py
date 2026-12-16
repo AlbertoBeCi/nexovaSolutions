@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
 from mcpauth import MCPAuth
 from pydantic import Field
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
@@ -411,9 +415,35 @@ def create_asgi_app(
         transport="streamable-http",
         stateless_http=True,
     )
+    parts = urlsplit(cfg.resource_url)
+    prm_url = (
+        f"{parts.scheme}://{parts.netloc}/.well-known/oauth-protected-resource"
+        if parts.scheme and parts.netloc
+        else "/.well-known/oauth-protected-resource"
+    )
+    cors_origins_env = os.getenv("MCP_CORS_ORIGINS", "").strip()
+    cors_origins = (
+        [o.strip() for o in cors_origins_env.split(",") if o.strip()]
+        if cors_origins_env
+        else ["*"]
+    )
+    cors_middleware = Middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "Mcp-Session-Id",
+            "MCP-Protocol-Version",
+        ],
+        expose_headers=["Mcp-Session-Id", "WWW-Authenticate"],
+    )
     bearer_middleware = create_bearer_middleware(
         mcp_auth,
         audience=cfg.oauth_audience,
+        resource_metadata_url=prm_url,
     )
 
     async def healthcheck(_request: Request) -> JSONResponse:
@@ -428,7 +458,7 @@ def create_asgi_app(
                 scopes_supported=SCOPES_SUPPORTED,
             ),
             Route("/health", healthcheck, methods=["GET"]),
-            Mount("/mcp", app=mcp_http_app, middleware=[bearer_middleware]),
+            Mount("/mcp", app=mcp_http_app, middleware=[cors_middleware, bearer_middleware]),
         ],
         lifespan=mcp_http_app.lifespan,
     )

@@ -190,9 +190,31 @@ def test_oauth_metadata_and_unauthenticated_rejection(mcp_test_env):
     assert oauth_meta.status_code == 200
     assert oauth_meta.json()["issuer"] == "https://auth.nexova.test/oidc"
 
-    # Sin token no se puede listar ni invocar tools
-    res_no_token = _mcp_post(client, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    # Preflight CORS sin token debe pasar antes de Bearer auth
+    preflight = client.options(
+        "/mcp/",
+        headers={
+            "Origin": "https://playground.modelcontextprotocol.io",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Authorization, Content-Type",
+        },
+    )
+    assert preflight.status_code == 200
+    assert "access-control-allow-origin" in preflight.headers
+
+    # Sin token no se puede listar ni invocar tools y devuelve WWW-Authenticate + CORS
+    res_no_token = client.post(
+        "/mcp/",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+            "Origin": "https://playground.modelcontextprotocol.io",
+        },
+    )
     assert res_no_token.status_code == 401
+    assert 'resource_metadata="http://127.0.0.1:8002/.well-known/oauth-protected-resource"' in res_no_token.headers.get("www-authenticate", "")
+    assert "access-control-allow-origin" in res_no_token.headers
 
     # Token expirado -> 401
     expired = _sign_token(private_key, scopes=["incidents:read"], exp_offset=-120)

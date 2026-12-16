@@ -4,8 +4,10 @@ Servidor **Model Context Protocol (MCP)** independiente en Python que expone los
 
 ## Arranque
 
+Antes de arrancar el servidor, copia `.env.example` a `.env` dentro de `mcps/nexova-ops-mcp/` y configura un `OAUTH_ISSUER` alcanzable (junto con `MCP_RESOURCE_URL` y `BACKEND_AUTH_TOKEN`).
+
 ```powershell
-uv run --project mcps/nexova-ops-mcp python server.py
+uv run --directory mcps/nexova-ops-mcp python server.py
 ```
 
 ## Endpoints

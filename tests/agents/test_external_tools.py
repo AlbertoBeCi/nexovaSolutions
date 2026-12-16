@@ -122,3 +122,53 @@ def test_query_inventory_via_mcp_calls_inventory_query_stock():
     assert res["ok"] is True
     assert captured["args"] == {"product_query": "MacBook", "office": "Valencia"}
     assert len(res["data"]["matches"]) == 1
+
+
+def test_default_client_factory_bounds_sse_read_timeout_and_preserves_http_status(monkeypatch):
+    import httpx
+    from datetime import timedelta
+    import agents.tools.mcp_client as mcp_client_mod
+    from agents.sales_assistant.graph import build_sales_assistant_graph, run_agent
+
+    captured_conn = {}
+
+    class _RecordingClient:
+        def __init__(self, connections):
+            captured_conn.update(connections["nexova_ops"])
+
+    monkeypatch.setattr(mcp_client_mod, "MultiServerMCPClient", _RecordingClient)
+    mcp_client_mod._default_client_factory("http://127.0.0.1:8002/mcp", {"Authorization": "Bearer t"}, 4.0)
+    assert captured_conn["timeout"] == timedelta(seconds=4.0)
+    assert captured_conn["sse_read_timeout"] == timedelta(seconds=4.0)
+
+    def factory_403_group(url, headers, timeout):
+        req = httpx.Request("POST", url)
+        err = httpx.HTTPStatusError("forbidden", request=req, response=httpx.Response(403, request=req))
+        raise BaseExceptionGroup("stream closed", [err])
+
+    res_403 = query_incidents_via_mcp(incident_id=1, client_factory=factory_403_group)
+    assert res_403["ok"] is False
+    assert res_403["error_type"] == "auth_error"
+    assert res_403["status_code"] == 403
+
+    # Verifica que build_sales_assistant_graph propaga mcp_client_factory a los nodos
+    called_with_factory = {"used": False}
+
+    def graph_factory(url, headers, timeout):
+        called_with_factory["used"] = True
+        return _FakeMultiServerMCPClient(
+            [
+                _FakeLangChainTool(
+                    "incidents_get",
+                    lambda args: json.dumps({"ok": True, "data": {"id": 482, "title": "VPN", "status": "open", "branch": "central", "category": "technical_failure"}}),
+                )
+            ]
+        )
+
+    graph = build_sales_assistant_graph(
+        mcp_client_factory=graph_factory,
+        tool_answer_fn=lambda q, name, res: "Ticket #482 Abierta.",
+    )
+    state = run_agent("¿Estado del ticket 482?", graph=graph, persist=False)
+    assert called_with_factory["used"] is True
+    assert state["route"] == "tool_answer"

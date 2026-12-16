@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from config import SESSION_COOKIE_NAME
 from rate_limit import enforce_rate_limit
 from security import CurrentUser
 
@@ -35,14 +35,14 @@ class KnowledgeQueryResponse(BaseModel):
     answer: str
 
 
-def _extract_session_token(request: Request) -> str | None:
-    cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
-    if cookie_token:
-        return cookie_token
-    auth_header = request.headers.get("Authorization", "")
-    if auth_header.lower().startswith("bearer "):
-        return auth_header[7:].strip() or None
-    return None
+_OPERATOR_ROLES = frozenset({"admin", "manager"})
+
+
+def _resolve_mcp_token(current_user: CurrentUser) -> str | None:
+    """Devuelve la credencial MCP configurada solo para operadores autorizados (nunca el JWT de sesion API)."""
+    if getattr(current_user, "role", None) not in _OPERATOR_ROLES:
+        return None
+    return os.getenv("MCP_ACCESS_TOKEN", "").strip() or None
 
 
 @router.post(
@@ -63,9 +63,9 @@ def query_knowledge_base(
     if len(question) < 2:
         raise HTTPException(status_code=422, detail="La pregunta no puede estar vacia.")
 
-    auth_token = _extract_session_token(request)
+    mcp_token = _resolve_mcp_token(current_user)
     try:
-        result = run_agent(question, auth_token=auth_token)
+        result = run_agent(question, auth_token=mcp_token)
     except Exception as exc:
         logger.exception("agent_query_failed error_type=%s", type(exc).__name__)
         raise HTTPException(

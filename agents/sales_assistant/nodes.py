@@ -280,7 +280,7 @@ def make_incidents_tool_node(
     *,
     auth_token: str | None = None,
     base_url: str | None = None,
-    client: Any | None = None,
+    mcp_client_factory: Callable[..., Any] | None = None,
 ) -> Callable[[AgentState], dict[str, Any]]:
     """Crea el nodo que consulta el gestor de incidencias a traves del servidor MCP."""
 
@@ -288,11 +288,14 @@ def make_incidents_tool_node(
         started = time.perf_counter()
         args = dict(state.get("tool_args") or {})
         token = get_invocation_auth_token() or auth_token
+        extra_kwargs: dict[str, Any] = {}
+        if mcp_client_factory is not None:
+            extra_kwargs["client_factory"] = mcp_client_factory
         result = incidents_fn(
             **args,
             auth_token=token,
             base_url=base_url,
-            client=client,
+            **extra_kwargs,
         )
         ok = bool(result.get("ok"))
         error_msg = str(result.get("error_message") or "")
@@ -324,7 +327,7 @@ def make_inventory_tool_node(
     *,
     auth_token: str | None = None,
     base_url: str | None = None,
-    client: Any | None = None,
+    mcp_client_factory: Callable[..., Any] | None = None,
 ) -> Callable[[AgentState], dict[str, Any]]:
     """Crea el nodo que consulta el stock de inventario a traves del servidor MCP."""
 
@@ -332,11 +335,14 @@ def make_inventory_tool_node(
         started = time.perf_counter()
         args = dict(state.get("tool_args") or {})
         token = get_invocation_auth_token() or auth_token
+        extra_kwargs: dict[str, Any] = {}
+        if mcp_client_factory is not None:
+            extra_kwargs["client_factory"] = mcp_client_factory
         result = inventory_fn(
             **args,
             auth_token=token,
             base_url=base_url,
-            client=client,
+            **extra_kwargs,
         )
         ok = bool(result.get("ok"))
         error_msg = str(result.get("error_message") or "")

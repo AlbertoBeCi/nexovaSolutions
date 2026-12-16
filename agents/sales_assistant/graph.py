@@ -55,7 +55,7 @@ def build_sales_assistant_graph(
     auth_token: str | None = None,
     incidents_base_url: str | None = None,
     inventory_base_url: str | None = None,
-    http_client: Any | None = None,
+    mcp_client_factory: Any | None = None,
     checkpointer: Any | None = None,
 ) -> Any:
     """Compila el `StateGraph` con RAG + tools reales de incidentes e inventario."""
@@ -85,7 +85,7 @@ def build_sales_assistant_graph(
             incidents_fn or query_incidents_via_mcp,
             auth_token=auth_token,
             base_url=incidents_base_url,
-            client=http_client,
+            mcp_client_factory=mcp_client_factory,
         ),
     )
     graph.add_node(
@@ -94,7 +94,7 @@ def build_sales_assistant_graph(
             inventory_fn or query_inventory_via_mcp,
             auth_token=auth_token,
             base_url=inventory_base_url,
-            client=http_client,
+            mcp_client_factory=mcp_client_factory,
         ),
     )
     graph.add_node(

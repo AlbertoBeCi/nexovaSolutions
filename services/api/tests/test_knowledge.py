@@ -25,7 +25,7 @@ def test_knowledge_query_returns_only_generated_answer(user_client, monkeypatch)
         }
 
     monkeypatch.setattr("routes.knowledge.run_agent", fake_run_agent)
-    expected_token = user_client.headers["Authorization"].split(" ", 1)[1]
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", "mcp-scoped-operator-token")
 
     res = user_client.post(
         "/knowledge/query",
@@ -37,7 +37,23 @@ def test_knowledge_query_returns_only_generated_answer(user_client, monkeypatch)
     assert set(body) == {"answer"}
     assert "6.200 USD" in body["answer"]
     assert seen == ["¿Cuánto cuesta un programa de formación de 8 semanas?"]
-    assert seen_tokens == [expected_token]
+    # Usuario normal: nunca recibe MCP_ACCESS_TOKEN ni reenvia el JWT de sesion API como credencial MCP
+    assert seen_tokens == [None]
+
+
+def test_knowledge_query_forwards_configured_mcp_token_for_operator_only(operator_client, monkeypatch):
+    seen_tokens = []
+
+    def fake_run_agent(question: str, **kwargs):
+        seen_tokens.append(kwargs.get("auth_token"))
+        return {"run_id": "op1", "route": "tool_answer", "trace": [], "answer": "Ticket #1 Abierta."}
+
+    monkeypatch.setattr("routes.knowledge.run_agent", fake_run_agent)
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", "mcp-scoped-operator-token")
+
+    res = operator_client.post("/knowledge/query", json={"question": "¿Estado del ticket 1?"})
+    assert res.status_code == 200
+    assert seen_tokens == ["mcp-scoped-operator-token"]
 
 
 def test_knowledge_query_rejects_extra_fields_and_blank_question(user_client):

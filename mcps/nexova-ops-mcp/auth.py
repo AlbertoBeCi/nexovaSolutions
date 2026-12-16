@@ -45,16 +45,59 @@ def create_bearer_middleware(
     audience: str | None = None,
     required_scopes: list[str] | None = None,
     show_error_details: bool = False,
+    resource_metadata_url: str | None = None,
 ) -> Middleware:
-    """Construye el middleware JWT Bearer de `mcpauth` para proteger `/mcp`."""
-    return Middleware(
-        mcp_auth.bearer_auth_middleware(
-            "jwt",
-            audience=audience,
-            required_scopes=required_scopes,
-            show_error_details=show_error_details,
-        )
+    """Construye el middleware JWT Bearer de `mcpauth` y añade `WWW-Authenticate` en 401."""
+    base_cls = mcp_auth.bearer_auth_middleware(
+        "jwt",
+        audience=audience,
+        required_scopes=required_scopes,
+        show_error_details=show_error_details,
     )
+
+    if not resource_metadata_url:
+        return Middleware(base_cls)
+
+    class _ResourceMetadataBearerMiddleware:
+        def __init__(self, app: Any) -> None:
+            self._inner = base_cls(app)
+
+        async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+            if scope.get("type") != "http":
+                await self._inner(scope, receive, send)
+                return
+
+            async def send_with_challenge(message: dict[str, Any]) -> None:
+                if message.get("type") == "http.response.start" and message.get("status") == 401:
+                    headers = list(message.get("headers") or [])
+                    has_prm = False
+                    updated_headers: list[tuple[bytes, bytes]] = []
+                    for key, val in headers:
+                        if key.lower() == b"www-authenticate":
+                            decoded = val.decode("latin-1")
+                            if "resource_metadata=" in decoded:
+                                has_prm = True
+                                updated_headers.append((key, val))
+                            else:
+                                prefix = f"{decoded}, " if decoded.strip() else "Bearer "
+                                new_val = f'{prefix}resource_metadata="{resource_metadata_url}"'.encode("latin-1")
+                                has_prm = True
+                                updated_headers.append((key, new_val))
+                        else:
+                            updated_headers.append((key, val))
+                    if not has_prm:
+                        updated_headers.append(
+                            (
+                                b"www-authenticate",
+                                f'Bearer resource_metadata="{resource_metadata_url}"'.encode("latin-1"),
+                            )
+                        )
+                    message = {**message, "headers": updated_headers}
+                await send(message)
+
+            await self._inner(scope, receive, send_with_challenge)
+
+    return Middleware(_ResourceMetadataBearerMiddleware)
 
 
 def protected_resource_metadata_route(
