@@ -1,10 +1,5 @@
-# Herramientas Externas del Agente (`agents/tools`)
+# Herramientas del Agente (`agents/tools`)
 
-Tools HTTP reales que conectan el grafo de LangGraph con los servicios operativos de Nexova sin simular datos ni crear datasets paralelos:
+Adaptador cliente MCP (`mcp_client.py`) basado en `langchain-mcp-adapters` (`MultiServerMCPClient` sobre Streamable HTTP) que conecta el grafo LangGraph con el servidor MCP autenticado en `mcps/nexova-ops-mcp/`.
 
-| Tool | Servicio destino | Variable de entorno por defecto |
-| --- | --- | --- |
-| `incidents_tool.py` | `services/incident-manager-api` (`/api/incidents`, `/{id}`, `/summary`) | `INCIDENT_MANAGER_URL` (`http://127.0.0.1:8001`) |
-| `inventory_tool.py` | `services/api` (`/inventory/products`) | `INVENTORY_API_URL` (`http://127.0.0.1:8000`) |
-
-Ambas tools devuelven un `ToolResult` estructurado (`ok`, `tool`, `data`, `error_type`, `error_message`, `status_code`), evitando excepciones no controladas y permitiendo la transición explícita a `tool_error_recovery`.
+Las antiguas tools HTTP directas (`incidents_tool.py` e `inventory_tool.py`) han sido eliminadas: todas las consultas operativas pasan ahora por el servidor MCP con OAuth 2.1 (`MCP_SERVER_URL`).

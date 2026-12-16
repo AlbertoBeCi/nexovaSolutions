@@ -1,133 +1,174 @@
-"""Pruebas unitarias para las tools HTTP reales (`incidents_tool` e `inventory_tool`)."""
+"""Pruebas unitarias para el cliente MCP (`agents/tools/mcp_client.py`) basado en `langchain-mcp-adapters`."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
-
-import httpx
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from agents.tools.incidents_tool import query_incidents
-from agents.tools.inventory_tool import query_inventory
+from agents.tools.mcp_client import query_incidents_via_mcp, query_inventory_via_mcp
 
 
-def test_query_incidents_by_id_sends_bearer_and_returns_data():
+class _FakeLangChainTool:
+    def __init__(self, name: str, handler):
+        self.name = name
+        self._handler = handler
+
+    async def ainvoke(self, arguments: dict):
+        return self._handler(arguments)
+
+
+class _FakeMultiServerMCPClient:
+    def __init__(self, tools: list[_FakeLangChainTool]):
+        self._tools = tools
+
+    async def get_tools(self):
+        return self._tools
+
+
+def test_query_incidents_via_mcp_sends_bearer_and_parses_result():
     captured = {}
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["url"] = str(request.url)
-        captured["auth"] = request.headers.get("Authorization")
-        return httpx.Response(
-            200,
-            json={
-                "id": 482,
-                "title": "Error VPN Valencia",
-                "status": "in_progress",
-                "branch": "Valencia",
-                "category": "infraestructura",
-            },
+    def handle_get(args: dict) -> str:
+        captured["args"] = args
+        return json.dumps(
+            {
+                "ok": True,
+                "data": {
+                    "id": 482,
+                    "title": "Error VPN Valencia",
+                    "status": "in_progress",
+                    "branch": "central",
+                    "category": "technical_failure",
+                },
+            }
         )
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    res = query_incidents(incident_id=482, auth_token="tok-123", base_url="http://incidents.local", client=client)
+    def factory(url: str, headers: dict, timeout: float):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["timeout"] = timeout
+        return _FakeMultiServerMCPClient([_FakeLangChainTool("incidents_get", handle_get)])
+
+    res = query_incidents_via_mcp(
+        incident_id=482,
+        auth_token="tok-oauth-123",
+        base_url="http://127.0.0.1:8002/mcp",
+        client_factory=factory,
+    )
 
     assert res["ok"] is True
     assert res["data"]["id"] == 482
-    assert res["data"]["status"] == "in_progress"
-    assert captured["url"] == "http://incidents.local/api/incidents/482"
-    assert captured["auth"] == "Bearer tok-123"
+    assert captured["url"] == "http://127.0.0.1:8002/mcp"
+    assert captured["headers"] == {"Authorization": "Bearer tok-oauth-123"}
+    assert captured["args"] == {"incident_id": 482}
 
 
-def test_query_incidents_handles_summary_404_401_500_timeout_and_connect_error():
-    summary_client = httpx.Client(
-        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"total": 12}))
-    )
-    assert query_incidents(summary=True, base_url="http://incidents.local", client=summary_client)["data"]["total"] == 12
-
-    not_found_client = httpx.Client(
-        transport=httpx.MockTransport(lambda req: httpx.Response(404, json={"detail": "not found"}))
-    )
-    res_404 = query_incidents(incident_id=999, base_url="http://incidents.local", client=not_found_client)
-    assert res_404["ok"] is False
-    assert res_404["error_type"] == "not_found"
-    assert "#999" in res_404["error_message"]
-
-    auth_client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(401)))
-    assert query_incidents(incident_id=1, base_url="http://incidents.local", client=auth_client)["error_type"] == "auth_error"
-
-    err_500_client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(500)))
-    assert query_incidents(incident_id=1, base_url="http://incidents.local", client=err_500_client)["error_type"] == "service_error"
-
-    def raise_timeout(request: httpx.Request) -> httpx.Response:
-        raise httpx.ReadTimeout("timeout", request=request)
-
-    timeout_client = httpx.Client(transport=httpx.MockTransport(raise_timeout))
-    assert query_incidents(incident_id=1, base_url="http://incidents.local", client=timeout_client)["error_type"] == "timeout"
-
-    def raise_connect(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("connection refused", request=request)
-
-    down_client = httpx.Client(transport=httpx.MockTransport(raise_connect))
-    assert query_incidents(incident_id=1, base_url="http://incidents.local", client=down_client)["error_type"] == "unavailable"
-
-    filtered_urls = []
-
-    def filtered_handler(request: httpx.Request) -> httpx.Response:
-        filtered_urls.append(str(request.url))
-        return httpx.Response(200, json=[])
-
-    filtered_client = httpx.Client(transport=httpx.MockTransport(filtered_handler))
-    res_filtered = query_incidents(summary=True, branch="central", base_url="http://incidents.local", client=filtered_client)
-    assert res_filtered["ok"] is True
-    assert filtered_urls == ["http://incidents.local/api/incidents?branch=central"]
-
-    bad_json_client = httpx.Client(
-        transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"not-json"))
-    )
-    res_bad_json = query_incidents(incident_id=1, base_url="http://incidents.local", client=bad_json_client)
-    assert res_bad_json["ok"] is False
-    assert res_bad_json["error_type"] == "invalid_response"
-
-
-def test_query_inventory_filters_by_product_and_office_and_handles_failures():
-    captured = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["url"] = str(request.url)
-        return httpx.Response(
-            200,
-            json=[
-                {"id": 1, "name": "MacBook Pro 14", "sku": "MBP-14", "category": "laptops", "office": "Valencia", "current_stock": 6},
-                {"id": 2, "name": "Monitor Dell 27", "sku": "MON-27", "category": "monitores", "office": "Valencia", "current_stock": 0},
-            ],
+def test_query_incidents_via_mcp_maps_404_401_and_connection_errors():
+    def factory_not_found(url, headers, timeout):
+        return _FakeMultiServerMCPClient(
+            [
+                _FakeLangChainTool(
+                    "incidents_get",
+                    lambda args: json.dumps(
+                        {"ok": False, "error": {"code": "NOT_FOUND", "message": "No existe el ticket #999."}}
+                    ),
+                )
+            ]
         )
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    res = query_inventory(product_query="MacBook", office="Valencia", base_url="http://inv.local", client=client)
+    res_404 = query_incidents_via_mcp(incident_id=999, client_factory=factory_not_found)
+    assert res_404["ok"] is False
+    assert res_404["error_type"] == "not_found"
 
+    def factory_401(url, headers, timeout):
+        raise RuntimeError("HTTP 401 Unauthorized")
+
+    res_401 = query_incidents_via_mcp(incident_id=1, client_factory=factory_401)
+    assert res_401["ok"] is False
+    assert res_401["error_type"] == "auth_error"
+    assert res_401["status_code"] == 401
+
+    def factory_down(url, headers, timeout):
+        raise ConnectionError("Connection refused")
+
+    res_down = query_incidents_via_mcp(incident_id=1, client_factory=factory_down)
+    assert res_down["ok"] is False
+    assert res_down["error_type"] == "unavailable"
+
+
+def test_query_inventory_via_mcp_calls_inventory_query_stock():
+    captured = {}
+
+    def handle_stock(args: dict) -> str:
+        captured["args"] = args
+        return json.dumps(
+            {
+                "ok": True,
+                "data": {
+                    "matches": [{"name": "MacBook Pro 14", "sku": "MBP-14", "office": "Valencia", "current_stock": 6}],
+                    "total_products": 1,
+                },
+            }
+        )
+
+    def factory(url, headers, timeout):
+        return _FakeMultiServerMCPClient([_FakeLangChainTool("inventory_query_stock", handle_stock)])
+
+    res = query_inventory_via_mcp(product_query="MacBook", office="Valencia", client_factory=factory)
     assert res["ok"] is True
-    assert captured["url"] == "http://inv.local/inventory/products?office=Valencia"
+    assert captured["args"] == {"product_query": "MacBook", "office": "Valencia"}
     assert len(res["data"]["matches"]) == 1
-    assert res["data"]["matches"][0]["current_stock"] == 6
 
-    err_client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(503)))
-    assert query_inventory(base_url="http://inv.local", client=err_client)["error_type"] == "service_error"
 
-    def raise_connect(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("down", request=request)
+def test_default_client_factory_bounds_sse_read_timeout_and_preserves_http_status(monkeypatch):
+    import httpx
+    from datetime import timedelta
+    import agents.tools.mcp_client as mcp_client_mod
+    from agents.sales_assistant.graph import build_sales_assistant_graph, run_agent
 
-    down_client = httpx.Client(transport=httpx.MockTransport(raise_connect))
-    assert query_inventory(base_url="http://inv.local", client=down_client)["error_type"] == "unavailable"
+    captured_conn = {}
 
-    bad_json_client = httpx.Client(
-        transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"{bad"))
+    class _RecordingClient:
+        def __init__(self, connections):
+            captured_conn.update(connections["nexova_ops"])
+
+    monkeypatch.setattr(mcp_client_mod, "MultiServerMCPClient", _RecordingClient)
+    mcp_client_mod._default_client_factory("http://127.0.0.1:8002/mcp", {"Authorization": "Bearer t"}, 4.0)
+    assert captured_conn["timeout"] == timedelta(seconds=4.0)
+    assert captured_conn["sse_read_timeout"] == timedelta(seconds=4.0)
+
+    def factory_403_group(url, headers, timeout):
+        req = httpx.Request("POST", url)
+        err = httpx.HTTPStatusError("forbidden", request=req, response=httpx.Response(403, request=req))
+        raise BaseExceptionGroup("stream closed", [err])
+
+    res_403 = query_incidents_via_mcp(incident_id=1, client_factory=factory_403_group)
+    assert res_403["ok"] is False
+    assert res_403["error_type"] == "auth_error"
+    assert res_403["status_code"] == 403
+
+    # Verifica que build_sales_assistant_graph propaga mcp_client_factory a los nodos
+    called_with_factory = {"used": False}
+
+    def graph_factory(url, headers, timeout):
+        called_with_factory["used"] = True
+        return _FakeMultiServerMCPClient(
+            [
+                _FakeLangChainTool(
+                    "incidents_get",
+                    lambda args: json.dumps({"ok": True, "data": {"id": 482, "title": "VPN", "status": "open", "branch": "central", "category": "technical_failure"}}),
+                )
+            ]
+        )
+
+    graph = build_sales_assistant_graph(
+        mcp_client_factory=graph_factory,
+        tool_answer_fn=lambda q, name, res: "Ticket #482 Abierta.",
     )
-    assert query_inventory(base_url="http://inv.local", client=bad_json_client)["error_type"] == "invalid_response"
-
-    malformed_client = httpx.Client(
-        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"unexpected": "dict"}))
-    )
-    assert query_inventory(base_url="http://inv.local", client=malformed_client)["error_type"] == "invalid_response"
+    state = run_agent("¿Estado del ticket 482?", graph=graph, persist=False)
+    assert called_with_factory["used"] is True
+    assert state["route"] == "tool_answer"

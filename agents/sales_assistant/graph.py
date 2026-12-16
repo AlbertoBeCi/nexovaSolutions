@@ -35,8 +35,7 @@ from agents.sales_assistant.nodes import (
 )
 from agents.sales_assistant.state import AgentState
 from agents.sales_assistant.tracing import logger, persist_trace
-from agents.tools.incidents_tool import query_incidents
-from agents.tools.inventory_tool import query_inventory
+from agents.tools.mcp_client import query_incidents_via_mcp, query_inventory_via_mcp
 from data.pipelines.rag import DEFAULT_MIN_SCORE, generate_answer, retrieve
 
 
@@ -56,7 +55,7 @@ def build_sales_assistant_graph(
     auth_token: str | None = None,
     incidents_base_url: str | None = None,
     inventory_base_url: str | None = None,
-    http_client: Any | None = None,
+    mcp_client_factory: Any | None = None,
     checkpointer: Any | None = None,
 ) -> Any:
     """Compila el `StateGraph` con RAG + tools reales de incidentes e inventario."""
@@ -83,19 +82,19 @@ def build_sales_assistant_graph(
     graph.add_node(
         "incidents_tool",
         make_incidents_tool_node(
-            incidents_fn or query_incidents,
+            incidents_fn or query_incidents_via_mcp,
             auth_token=auth_token,
             base_url=incidents_base_url,
-            client=http_client,
+            mcp_client_factory=mcp_client_factory,
         ),
     )
     graph.add_node(
         "inventory_tool",
         make_inventory_tool_node(
-            inventory_fn or query_inventory,
+            inventory_fn or query_inventory_via_mcp,
             auth_token=auth_token,
             base_url=inventory_base_url,
-            client=http_client,
+            mcp_client_factory=mcp_client_factory,
         ),
     )
     graph.add_node(
