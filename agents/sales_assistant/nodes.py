@@ -264,10 +264,11 @@ def make_memory_decision_node(
         )
 
         if result.continue_with_question:
+            next_question = result.follow_up_question or state["question"]
             step = build_trace_step(
                 node="handle_memory_decision",
                 started_perf=started,
-                summary=f"Propuesta descartada por ambiguedad ({audit_record['decision']}); continua con la consulta.",
+                summary=f"Decision registrada ({audit_record['decision']}); continua con la consulta.",
                 details={
                     "proposal_id": pending["id"],
                     "memory_decision": audit_record["decision"],
@@ -275,6 +276,7 @@ def make_memory_decision_node(
                 },
             )
             return {
+                "question": next_question,
                 "memory_decision": audit_record["decision"],
                 "continue_after_memory_decision": True,
                 "trace": [step],
@@ -325,6 +327,18 @@ def make_self_evaluate_memory_node(
     def self_evaluate_memory_node(state: AgentState) -> dict[str, Any]:
         started = time.perf_counter()
         thread_id = state.get("thread_id") or state.get("run_id") or "default"
+        if memory_store.get_pending_proposal(thread_id) is not None:
+            step = build_trace_step(
+                node="self_evaluate_memory",
+                started_perf=started,
+                summary="Ya existe una propuesta pendiente en el hilo; no se genera otra.",
+                details={"proposed": False, "reason": "pending_proposal_exists"},
+            )
+            return {
+                "pending_memory_proposal": None,
+                "trace": [step],
+            }
+
         proposal = evaluate_memory_candidate(state.get("question", ""), state.get("answer", ""))
 
         if proposal is None:

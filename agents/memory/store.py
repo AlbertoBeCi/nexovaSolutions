@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -18,6 +18,7 @@ from agents.memory.evaluator import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MEMORY_DB_PATH = REPO_ROOT / "data" / "process" / "agent_memory.db"
 MAX_MEMORIES_PER_LINE = 50
+DEFAULT_PROPOSAL_TTL_MINUTES = 30
 
 _STOPWORDS = frozenset(
     {
@@ -90,9 +91,11 @@ class MemoryStore:
         db_path: Path | str | None = None,
         *,
         max_per_line: int = MAX_MEMORIES_PER_LINE,
+        proposal_ttl_minutes: int = DEFAULT_PROPOSAL_TTL_MINUTES,
     ) -> None:
         self.db_path = resolve_memory_db_path(db_path)
         self.max_per_line = max_per_line
+        self.proposal_ttl_minutes = proposal_ttl_minutes
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
@@ -197,7 +200,36 @@ class MemoryStore:
                 """,
                 (thread_id,),
             ).fetchone()
-        return dict(row) if row is not None else None
+            if row is None:
+                return None
+
+            created_at = datetime.fromisoformat(row["created_at"])
+            now_dt = datetime.now(timezone.utc)
+            if now_dt - created_at > timedelta(minutes=self.proposal_ttl_minutes):
+                conn.execute(
+                    "UPDATE pending_proposals SET status = 'expired' WHERE id = ?",
+                    (row["id"],),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO decision_audit
+                        (id, proposal_id, thread_id, proposed_content, business_line, category,
+                         decision, final_content, decided_by, confidence, proposed_at, decided_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'expired_no_response', NULL, 'system:ttl_expiration', 1.0, ?, ?)
+                    """,
+                    (
+                        uuid4().hex[:12],
+                        row["id"],
+                        row["thread_id"],
+                        row["proposed_content"],
+                        row["business_line"],
+                        row["category"],
+                        row["created_at"],
+                        now_dt.isoformat(),
+                    ),
+                )
+                return None
+        return dict(row)
 
     def record_decision_and_consolidate(
         self,

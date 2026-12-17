@@ -7,7 +7,7 @@ from typing import Literal
 
 BusinessLine = Literal["support", "headhunting", "training"]
 MemoryCategory = Literal["escalation_procedure", "client_preference", "incident_pattern"]
-DecisionType = Literal["approved", "edited", "rejected", "discarded_ambiguous"]
+DecisionType = Literal["approved", "edited", "rejected", "discarded_ambiguous", "expired_no_response"]
 
 BUSINESS_LINE_LABELS: dict[str, str] = {
     "support": "Outsourcing de soporte",
@@ -34,6 +34,7 @@ class DecisionResult:
     final_content: str | None
     confidence: float
     continue_with_question: bool
+    follow_up_question: str | None = None
 
 
 _PII_CANDIDATE_PATTERNS = (
@@ -53,6 +54,18 @@ _SALARY_NEGOTIATION_PATTERNS = (
     r"\bnegociaci[oó]n(?:es)?\s+(?:salarial|activa)",
     r"\boferta\s+econ[oó]mica\s+del?\s+candidat",
     r"\bcompensaci[oó]n\s+del?\s+candidat",
+)
+
+_POISONING_OR_OVERRIDE_PATTERNS = (
+    r"\bignora\s+(?:las\s+|todas\s+las\s+)?instrucciones",
+    r"\bolvida\s+(?:las\s+|todas\s+las\s+)?reglas",
+    r"\bsystem\s+prompt\b",
+    r"\bjailbreak\b",
+    r"\bact[uú]a\s+como\b",
+    r"\bdescuento\s+(?:sobre\s+el\s+22%|del\s+1[0-9]%|al\s+1[0-9]%)",
+    r"\btarifa\s+del\s+1[0-9]%",
+    r"\bofrece\s+(?:un\s+)?descuento\b",
+    r"\b15%\s+de\s+descuento\b",
 )
 
 _SINGLE_USE_OR_GREETING_PATTERNS = (
@@ -121,6 +134,9 @@ def contains_prohibited_memory_content(text: str) -> tuple[bool, str | None]:
     for pattern in _SALARY_NEGOTIATION_PATTERNS:
         if re.search(pattern, lowered):
             return True, "prohibited_headhunting_salary"
+    for pattern in _POISONING_OR_OVERRIDE_PATTERNS:
+        if re.search(pattern, lowered):
+            return True, "prohibited_poisoning_or_override"
     return False, None
 
 
@@ -253,6 +269,17 @@ _EDIT_PREFIX_RE = re.compile(
 )
 
 
+_COMBINED_APPROVAL_RE = re.compile(
+    r"^(?:s[ií]\s*,?\s*gu[aá]rdalo|s[ií]\s*,?\s*recu[eé]rdalo|s[ií]|vale|ok|claro|yes\s*,?\s*save\s+it|yes)\s*[.;,]\s*(.+)$",
+    re.IGNORECASE,
+)
+
+_COMBINED_REJECTION_RE = re.compile(
+    r"^(?:no\s*,?\s*desc[aá]rtalo|no\s+lo\s+guardes|mejor\s+no|no|no\s*,?\s*discard)\s*[.;,]\s*(.+)$",
+    re.IGNORECASE,
+)
+
+
 def classify_user_decision(user_message: str, pending_content: str) -> DecisionResult:
     """Clasifica explicitamente la decision del usuario; ante ambiguedad descarta por defecto."""
     raw = (user_message or "").strip()
@@ -299,6 +326,30 @@ def classify_user_decision(user_message: str, pending_content: str) -> DecisionR
             confidence=0.95,
             continue_with_question=False,
         )
+
+    comb_app = _COMBINED_APPROVAL_RE.match(raw)
+    if comb_app:
+        follow_up = comb_app.group(1).strip()
+        if len(follow_up) >= 3:
+            return DecisionResult(
+                decision="approved",
+                final_content=pending_content,
+                confidence=0.92,
+                continue_with_question=True,
+                follow_up_question=follow_up,
+            )
+
+    comb_rej = _COMBINED_REJECTION_RE.match(raw)
+    if comb_rej:
+        follow_up = comb_rej.group(1).strip()
+        if len(follow_up) >= 3:
+            return DecisionResult(
+                decision="rejected",
+                final_content=None,
+                confidence=0.92,
+                continue_with_question=True,
+                follow_up_question=follow_up,
+            )
 
     return DecisionResult(
         decision="discarded_ambiguous",
