@@ -10,6 +10,13 @@ from typing import Any, Callable, Literal
 from openai import OpenAI
 from qdrant_client import QdrantClient
 
+from agents.memory.evaluator import (
+    BUSINESS_LINE_LABELS,
+    classify_user_decision,
+    evaluate_memory_candidate,
+    infer_business_line,
+)
+from agents.memory.store import MemoryStore
 from agents.sales_assistant.state import AgentState
 from agents.sales_assistant.tracing import build_trace_step, extract_chunk_sources
 from agents.tools.mcp_client import (
@@ -136,7 +143,10 @@ def classify_intent_heuristic(
     office = _detect_office(lowered)
 
     id_match = _INCIDENT_ID_RE.search(question)
-    if not id_match and any(kw in lowered for kw in _POLICY_DOC_KEYWORDS):
+    if not id_match and (
+        any(kw in lowered for kw in _POLICY_DOC_KEYWORDS)
+        or evaluate_memory_candidate(question) is not None
+    ):
         return "rag", {}
 
     incident_keywords = ("ticket", "incidencia", "incidente", "incidencias", "incidentes")
@@ -209,11 +219,171 @@ def receive_question_node(state: AgentState) -> dict[str, Any]:
     }
 
 
-def route_after_receive(state: AgentState) -> Literal["classify_intent", "invalid_question"]:
-    """Enruta a clasificacion si la pregunta es valida o a salida segura si esta vacia."""
+def route_after_receive(
+    state: AgentState,
+    *,
+    has_memory: bool = False,
+) -> Literal["classify_intent", "handle_memory_decision", "invalid_question"]:
+    """Enruta a memoria/clasificacion si la pregunta es valida o a salida segura si esta vacia."""
     if state.get("is_valid_question"):
-        return "classify_intent"
+        return "handle_memory_decision" if has_memory else "classify_intent"
     return "invalid_question"
+
+
+def make_memory_decision_node(
+    memory_store: MemoryStore,
+) -> Callable[[AgentState], dict[str, Any]]:
+    """Clasifica explicitamente la decision del usuario si hay una propuesta pendiente."""
+
+    def handle_memory_decision_node(state: AgentState) -> dict[str, Any]:
+        started = time.perf_counter()
+        thread_id = state.get("thread_id") or state.get("run_id") or "default"
+        decided_by = state.get("user_id") or "anonymous"
+        pending = memory_store.get_pending_proposal(thread_id)
+
+        if pending is None:
+            step = build_trace_step(
+                node="handle_memory_decision",
+                started_perf=started,
+                summary="Sin propuestas de memoria pendientes en este hilo.",
+                details={"memory_decision": "none", "continue_with_question": True},
+            )
+            return {
+                "memory_decision": "none",
+                "continue_after_memory_decision": True,
+                "trace": [step],
+            }
+
+        result = classify_user_decision(state["question"], pending["proposed_content"])
+        audit_record = memory_store.record_decision_and_consolidate(
+            pending["id"],
+            decision=result.decision,
+            final_content=result.final_content,
+            decided_by=decided_by,
+            confidence=result.confidence,
+        )
+
+        if result.continue_with_question:
+            next_question = result.follow_up_question or state["question"]
+            step = build_trace_step(
+                node="handle_memory_decision",
+                started_perf=started,
+                summary=f"Decision registrada ({audit_record['decision']}); continua con la consulta.",
+                details={
+                    "proposal_id": pending["id"],
+                    "memory_decision": audit_record["decision"],
+                    "continue_with_question": True,
+                },
+            )
+            return {
+                "question": next_question,
+                "memory_decision": audit_record["decision"],
+                "continue_after_memory_decision": True,
+                "trace": [step],
+            }
+
+        line_label = BUSINESS_LINE_LABELS.get(pending["business_line"], pending["business_line"])
+        if audit_record["decision"] == "approved":
+            reply = f"Perfecto, he guardado esa regla en la memoria de {line_label}: \"{audit_record['final_content']}\""
+        elif audit_record["decision"] == "edited":
+            reply = f"Listo, he guardado tu versión editada en la memoria de {line_label}: \"{audit_record['final_content']}\""
+        else:
+            reply = "Entendido, he descartado la propuesta y no se ha guardado nada en memoria."
+
+        step = build_trace_step(
+            node="handle_memory_decision",
+            started_perf=started,
+            summary=f"Decision explicita registrada: {audit_record['decision']}.",
+            details={
+                "proposal_id": pending["id"],
+                "memory_decision": audit_record["decision"],
+                "consolidated_action": audit_record["consolidated_action"],
+                "continue_with_question": False,
+            },
+        )
+        return {
+            "memory_decision": audit_record["decision"],
+            "continue_after_memory_decision": False,
+            "route": "memory_decision",
+            "answer": reply,
+            "trace": [step],
+        }
+
+    return handle_memory_decision_node
+
+
+def route_after_memory_decision(state: AgentState) -> Literal["classify_intent", "end_memory_decision"]:
+    """Continua al flujo normal o finaliza tras confirmar/rechazar una memoria."""
+    if state.get("continue_after_memory_decision", True):
+        return "classify_intent"
+    return "end_memory_decision"
+
+
+def make_self_evaluate_memory_node(
+    memory_store: MemoryStore,
+) -> Callable[[AgentState], dict[str, Any]]:
+    """Auto-evalua la respuesta/turno y propone guardar memoria sin escribirla directo."""
+
+    def self_evaluate_memory_node(state: AgentState) -> dict[str, Any]:
+        started = time.perf_counter()
+        thread_id = state.get("thread_id") or state.get("run_id") or "default"
+        if memory_store.get_pending_proposal(thread_id) is not None:
+            step = build_trace_step(
+                node="self_evaluate_memory",
+                started_perf=started,
+                summary="Ya existe una propuesta pendiente en el hilo; no se genera otra.",
+                details={"proposed": False, "reason": "pending_proposal_exists"},
+            )
+            return {
+                "pending_memory_proposal": None,
+                "trace": [step],
+            }
+
+        proposal = evaluate_memory_candidate(state.get("question", ""), state.get("answer", ""))
+
+        if proposal is None:
+            step = build_trace_step(
+                node="self_evaluate_memory",
+                started_perf=started,
+                summary="El turno no contiene conocimiento reutilizable para proponer.",
+                details={"proposed": False},
+            )
+            return {
+                "pending_memory_proposal": None,
+                "trace": [step],
+            }
+
+        saved = memory_store.save_pending_proposal(
+            thread_id=thread_id,
+            proposal=proposal,
+            source_question=state.get("question", ""),
+        )
+        line_label = BUSINESS_LINE_LABELS.get(proposal.business_line, proposal.business_line)
+        current_answer = state.get("answer") or ""
+        prompt_suffix = (
+            f"\n\n---\nHe detectado una regla útil para futuras sesiones ({line_label}):\n"
+            f"\"{proposal.proposed_content}\"\n"
+            "¿Quieres que recuerde esto para la próxima vez? "
+            "(Responde sí, no, o indícame cómo prefieres editarlo)."
+        )
+        step = build_trace_step(
+            node="self_evaluate_memory",
+            started_perf=started,
+            summary=f"Propuesta pendiente creada ({proposal.business_line}/{proposal.category}).",
+            details={
+                "proposed": True,
+                "proposal_id": saved["id"],
+                "business_line": proposal.business_line,
+                "category": proposal.category,
+            },
+        )
+        return {
+            "pending_memory_proposal": saved,
+            "answer": current_answer + prompt_suffix,
+            "trace": [step],
+        }
+
+    return self_evaluate_memory_node
 
 
 def invalid_question_node(state: AgentState) -> dict[str, Any]:
@@ -461,6 +631,7 @@ def make_generate_from_tool_node(
     tool_answer_fn: ToolAnswerFn | None = None,
     *,
     llm_client: OpenAI | None = None,
+    memory_store: MemoryStore | None = None,
 ) -> Callable[[AgentState], dict[str, Any]]:
     """Crea el nodo que redacta la respuesta en espanol usando exclusivamente el resultado de la tool."""
 
@@ -470,14 +641,27 @@ def make_generate_from_tool_node(
         tool_result = state.get("tool_result") or {}
         raw_data = tool_result.get("data")
         safe_data = _sanitize_tool_data_for_llm(tool_name, raw_data)
+        memories = (
+            memory_store.retrieve_memories(
+                state["question"],
+                business_line=infer_business_line(state["question"]),
+            )
+            if memory_store is not None
+            else []
+        )
 
         if tool_answer_fn is not None:
             sanitized_result = {**tool_result, "data": safe_data}
             answer = tool_answer_fn(state["question"], tool_name, sanitized_result)
         else:
+            memory_block = ""
+            if memories:
+                formatted_mem = "\n".join(f"- {m['content']}" for m in memories)
+                memory_block = f"\nMemoria operativa aprobada relevante:\n{formatted_mem}\n"
             prompt = (
                 f"Herramienta consultada: {tool_name}\n"
-                f"Datos vivos devueltos (JSON):\n{json.dumps(safe_data, ensure_ascii=False, indent=2)}\n\n"
+                f"Datos vivos devueltos (JSON):\n{json.dumps(safe_data, ensure_ascii=False, indent=2)}\n"
+                f"{memory_block}\n"
                 f"Pregunta del usuario:\n{state['question']}\n\n"
                 "Redacta una respuesta clara y fiel exclusivamente a los datos anteriores:"
             )
@@ -504,11 +688,13 @@ def make_generate_from_tool_node(
             details={
                 "route": "tool_answer",
                 "tool_name": tool_name,
+                "memory_count": len(memories),
                 "answer_length": len(answer),
             },
         )
         return {
             "route": "tool_answer",
+            "memory_context": memories,
             "answer": answer,
             "trace": [step],
         }
@@ -599,12 +785,30 @@ def make_generate_node(
     generate_fn: GenerateFn = generate_answer,
     *,
     llm_client: OpenAI | None = None,
+    memory_store: MemoryStore | None = None,
 ) -> Callable[[AgentState], dict[str, Any]]:
-    """Crea el nodo encargado unicamente de generar la respuesta usando el contexto."""
+    """Crea el nodo encargado unicamente de generar la respuesta usando el contexto y memoria."""
 
     def generate_node(state: AgentState) -> dict[str, Any]:
         started = time.perf_counter()
-        chunks = state.get("retrieved_chunks") or []
+        chunks = list(state.get("retrieved_chunks") or [])
+        memories = (
+            memory_store.retrieve_memories(
+                state["question"],
+                business_line=infer_business_line(state["question"]),
+            )
+            if memory_store is not None
+            else []
+        )
+        for idx, mem in enumerate(memories):
+            chunks.append(
+                {
+                    "source_document": f"memory:{mem['business_line']}",
+                    "section": mem["category"],
+                    "chunk_index": idx,
+                    "text": f"[Memoria operativa aprobada] {mem['content']}",
+                }
+            )
         answer = generate_fn(
             state["question"],
             chunks,
@@ -617,11 +821,13 @@ def make_generate_node(
             details={
                 "route": "generate",
                 "chunk_count": len(chunks),
+                "memory_count": len(memories),
                 "answer_length": len(answer),
             },
         )
         return {
             "route": "generate",
+            "memory_context": memories,
             "answer": answer,
             "trace": [step],
         }
