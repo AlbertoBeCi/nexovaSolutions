@@ -210,6 +210,8 @@ _APPROVAL_EXACT = frozenset(
         "si, recuerdalo",
         "sí, recuérdalo",
         "yes",
+        "yes, save it",
+        "yes, remember it",
         "sure",
         "save it",
         "approve",
@@ -238,6 +240,7 @@ _REJECTION_EXACT = frozenset(
         "discard",
         "cancel",
         "no thanks",
+        "no, discard",
     }
 )
 

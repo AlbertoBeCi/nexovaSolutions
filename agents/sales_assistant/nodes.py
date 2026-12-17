@@ -143,7 +143,10 @@ def classify_intent_heuristic(
     office = _detect_office(lowered)
 
     id_match = _INCIDENT_ID_RE.search(question)
-    if not id_match and any(kw in lowered for kw in _POLICY_DOC_KEYWORDS):
+    if not id_match and (
+        any(kw in lowered for kw in _POLICY_DOC_KEYWORDS)
+        or evaluate_memory_candidate(question) is not None
+    ):
         return "rag", {}
 
     incident_keywords = ("ticket", "incidencia", "incidente", "incidencias", "incidentes")

@@ -169,11 +169,13 @@ def build_sales_assistant_graph(
         graph.add_edge("generate", "self_evaluate_memory")
         graph.add_edge("fallback", "self_evaluate_memory")
         graph.add_edge("generate_from_tool", "self_evaluate_memory")
+        graph.add_edge("tool_error_recovery", "self_evaluate_memory")
         graph.add_edge("self_evaluate_memory", END)
     else:
         graph.add_edge("generate", END)
         graph.add_edge("fallback", END)
         graph.add_edge("generate_from_tool", END)
+        graph.add_edge("tool_error_recovery", END)
 
     graph.add_conditional_edges(
         "incidents_tool",
@@ -191,7 +193,6 @@ def build_sales_assistant_graph(
             "tool_error_recovery": "tool_error_recovery",
         },
     )
-    graph.add_edge("tool_error_recovery", END)
 
     active_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
     return graph.compile(checkpointer=active_checkpointer)
