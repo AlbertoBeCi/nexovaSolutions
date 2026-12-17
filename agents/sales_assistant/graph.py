@@ -10,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from openai import OpenAI
 from qdrant_client import QdrantClient
 
+from agents.memory.store import MemoryStore
 from agents.sales_assistant.nodes import (
     ClassifierFn,
     GenerateFn,
@@ -23,10 +24,13 @@ from agents.sales_assistant.nodes import (
     make_generate_node,
     make_incidents_tool_node,
     make_inventory_tool_node,
+    make_memory_decision_node,
     make_retrieve_node,
+    make_self_evaluate_memory_node,
     receive_question_node,
     reset_invocation_auth_token,
     route_after_classify,
+    route_after_memory_decision,
     route_after_receive,
     route_after_retrieve,
     route_after_tool,
@@ -56,9 +60,10 @@ def build_sales_assistant_graph(
     incidents_base_url: str | None = None,
     inventory_base_url: str | None = None,
     mcp_client_factory: Any | None = None,
+    memory_store: MemoryStore | None = None,
     checkpointer: Any | None = None,
 ) -> Any:
-    """Compila el `StateGraph` con RAG + tools reales de incidentes e inventario."""
+    """Compila el `StateGraph` con RAG, tools MCP y ciclo opcional de memoria."""
     graph = StateGraph(AgentState)
 
     graph.add_node("receive_question", receive_question_node)
@@ -76,7 +81,11 @@ def build_sales_assistant_graph(
     )
     graph.add_node(
         "generate",
-        make_generate_node(generate_fn or generate_answer, llm_client=llm_client),
+        make_generate_node(
+            generate_fn or generate_answer,
+            llm_client=llm_client,
+            memory_store=memory_store,
+        ),
     )
     graph.add_node("fallback", fallback_node)
     graph.add_node(
@@ -99,19 +108,43 @@ def build_sales_assistant_graph(
     )
     graph.add_node(
         "generate_from_tool",
-        make_generate_from_tool_node(tool_answer_fn, llm_client=llm_client),
+        make_generate_from_tool_node(
+            tool_answer_fn,
+            llm_client=llm_client,
+            memory_store=memory_store,
+        ),
     )
     graph.add_node("tool_error_recovery", tool_error_recovery_node)
 
     graph.add_edge(START, "receive_question")
-    graph.add_conditional_edges(
-        "receive_question",
-        route_after_receive,
-        {
-            "classify_intent": "classify_intent",
-            "invalid_question": "invalid_question",
-        },
-    )
+    if memory_store is not None:
+        graph.add_node("handle_memory_decision", make_memory_decision_node(memory_store))
+        graph.add_node("self_evaluate_memory", make_self_evaluate_memory_node(memory_store))
+        graph.add_conditional_edges(
+            "receive_question",
+            lambda s: route_after_receive(s, has_memory=True),
+            {
+                "handle_memory_decision": "handle_memory_decision",
+                "invalid_question": "invalid_question",
+            },
+        )
+        graph.add_conditional_edges(
+            "handle_memory_decision",
+            route_after_memory_decision,
+            {
+                "classify_intent": "classify_intent",
+                "end_memory_decision": END,
+            },
+        )
+    else:
+        graph.add_conditional_edges(
+            "receive_question",
+            route_after_receive,
+            {
+                "classify_intent": "classify_intent",
+                "invalid_question": "invalid_question",
+            },
+        )
     graph.add_edge("invalid_question", END)
 
     graph.add_conditional_edges(
@@ -132,8 +165,15 @@ def build_sales_assistant_graph(
             "fallback": "fallback",
         },
     )
-    graph.add_edge("generate", END)
-    graph.add_edge("fallback", END)
+    if memory_store is not None:
+        graph.add_edge("generate", "self_evaluate_memory")
+        graph.add_edge("fallback", "self_evaluate_memory")
+        graph.add_edge("generate_from_tool", "self_evaluate_memory")
+        graph.add_edge("self_evaluate_memory", END)
+    else:
+        graph.add_edge("generate", END)
+        graph.add_edge("fallback", END)
+        graph.add_edge("generate_from_tool", END)
 
     graph.add_conditional_edges(
         "incidents_tool",
@@ -151,7 +191,6 @@ def build_sales_assistant_graph(
             "tool_error_recovery": "tool_error_recovery",
         },
     )
-    graph.add_edge("generate_from_tool", END)
     graph.add_edge("tool_error_recovery", END)
 
     active_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
@@ -169,6 +208,7 @@ def run_agent(
     *,
     graph: Any | None = None,
     thread_id: str | None = None,
+    user_id: str | None = None,
     auth_token: str | None = None,
     persist: bool = True,
     trace_path: Path | None = None,
@@ -181,10 +221,16 @@ def run_agent(
 
     initial_state: AgentState = {
         "run_id": run_id,
+        "thread_id": effective_thread_id,
+        "user_id": user_id or "anonymous",
         "question": question,
         "is_valid_question": False,
         "retrieved_chunks": [],
         "has_context": False,
+        "memory_context": [],
+        "pending_memory_proposal": None,
+        "memory_decision": "",
+        "continue_after_memory_decision": True,
         "tool_name": "",
         "tool_args": {},
         "tool_result": {},

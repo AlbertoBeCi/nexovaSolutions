@@ -16,17 +16,28 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from agents.memory.store import MemoryStore  # noqa: E402
 from agents.sales_assistant.graph import run_agent  # noqa: E402
 
 logger = logging.getLogger("knowledge")
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 
+_DEFAULT_MEMORY_STORE: MemoryStore | None = None
+
+
+def get_default_memory_store() -> MemoryStore:
+    global _DEFAULT_MEMORY_STORE
+    if _DEFAULT_MEMORY_STORE is None:
+        _DEFAULT_MEMORY_STORE = MemoryStore()
+    return _DEFAULT_MEMORY_STORE
+
 
 class KnowledgeQueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: str = Field(..., min_length=2, max_length=1000)
+    thread_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class KnowledgeQueryResponse(BaseModel):
@@ -65,7 +76,13 @@ def query_knowledge_base(
 
     mcp_token = _resolve_mcp_token(current_user)
     try:
-        result = run_agent(question, auth_token=mcp_token)
+        result = run_agent(
+            question,
+            thread_id=payload.thread_id,
+            user_id=str(current_user.id),
+            auth_token=mcp_token,
+            memory_store=get_default_memory_store(),
+        )
     except Exception as exc:
         logger.exception("agent_query_failed error_type=%s", type(exc).__name__)
         raise HTTPException(
