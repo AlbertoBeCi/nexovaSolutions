@@ -1,7 +1,7 @@
 /**
  * NEXOVA SOLUTIONS - website/_components/site-header.tsx
- * Cabecera fija de la web publica con navegacion de seccion, alternador de tema,
- * indicador de sedes VLC · MIA y CTA principal.
+ * Cabecera fija de la web pública con wordmark unificado, navegación
+ * (Inicio, Servicios, Talento, Contacto), toggle claro/oscuro y CTA principal.
  */
 
 "use client";
@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ThemeToggle } from "./theme-toggle";
 import { SiteNavigation } from "./site-navigation";
+import { buttonStyles } from "./ui";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
@@ -26,7 +27,7 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50 border-b border-line bg-bg/95 backdrop-blur-md">
       <nav
         aria-label="Navegación principal"
-        className="mx-auto grid h-16 max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:px-6 lg:px-8 md:flex md:justify-between md:gap-6"
+        className="mx-auto grid h-16 max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-1.5 px-3 sm:gap-2 sm:px-6 md:flex md:justify-between md:gap-6 lg:px-8"
       >
         <button
           type="button"
@@ -34,15 +35,15 @@ export function SiteHeader() {
           aria-expanded={open}
           aria-label={open ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
           onClick={() => setOpen((v) => !v)}
-          className="-ml-2 inline-flex min-h-11 min-w-11 items-center justify-center justify-self-start p-2 text-ink transition-colors hover:bg-accent-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-accent md:hidden"
+          className="-ml-1 inline-flex min-h-10 min-w-10 items-center justify-center justify-self-start rounded-md p-2 text-ink transition-colors duration-150 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.5"
-            className="h-6 w-6"
+            strokeWidth="1.6"
+            className="h-5 w-5"
             aria-hidden="true"
           >
             {open ? (
@@ -60,38 +61,39 @@ export function SiteHeader() {
         <Link
           href="/"
           aria-label="Nexova, inicio"
-          className="flex items-center gap-2.5 justify-self-center px-2 py-1 text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent md:justify-self-auto"
+          className="flex items-center gap-2 justify-self-center rounded-sm px-1 py-1 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:gap-2.5 sm:px-2 md:justify-self-auto"
         >
           <span
             aria-hidden="true"
-            className="inline-flex h-5 w-5 items-center justify-center border border-accent bg-accent text-[10px] font-bold tracking-tighter text-accent-ink"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent font-display text-sm font-bold text-accent-ink"
           >
             N
           </span>
-          <span className="font-display text-lg font-bold tracking-tight">NEXOVA</span>
-          <span className="hidden font-mono text-[11px] uppercase tracking-widest text-ink-muted lg:inline">
+          <span className="font-display text-base font-bold tracking-tight">Nexova</span>
+          <span className="hidden font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-muted lg:inline">
             VLC · MIA
           </span>
         </Link>
 
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-7 md:flex">
           <SiteNavigation variant="desktop" />
         </div>
 
-        <div className="flex items-center gap-2.5 justify-self-end md:justify-self-auto">
+        <div className="flex items-center gap-1.5 justify-self-end sm:gap-2.5 md:justify-self-auto">
           <ThemeToggle />
           <Link
             href="/talento"
-            className="btn-tactile inline-flex min-h-11 items-center whitespace-nowrap bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:bg-accent-strong focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+            className={buttonStyles("primary", "sm", "min-h-9 px-3 sm:px-4 sm:text-sm")}
           >
-            Solicitar Ahora
+            <span className="sm:hidden">Talento</span>
+            <span className="hidden sm:inline">Solicitar ahora</span>
           </Link>
         </div>
       </nav>
 
       {open && (
         <div id="menu-movil" className="border-t border-line bg-bg md:hidden">
-          <div className="flex flex-col gap-2 px-4 py-5 sm:px-6">
+          <div className="flex flex-col gap-1 px-4 py-4 sm:px-6">
             <SiteNavigation variant="mobile" onNavigate={() => setOpen(false)} />
           </div>
         </div>

@@ -1,8 +1,8 @@
 /**
  * NEXOVA SOLUTIONS - website/_components/talent-form.tsx
- * Formulario de registro de talento en 3 pasos. Portado desde application.html +
- * validation.js + form-modal.js (Hito 1). El envio se simula (sin backend);
- * mensajes de error y de exito LITERALES de CONTEXT.md.
+ * Formulario editorial de registro de talento en 3 pasos.
+ * Los mensajes de error y de éxito son LITERALES de CONTEXT.md.
+ * Solo presentación: mantiene la validación y lógica de pasos intactas.
  */
 
 "use client";
@@ -23,17 +23,15 @@ import {
   type TalentField,
   type TalentValues,
 } from "@/lib/talent-validation";
+import { buttonStyles, FIELD_BASE_CLASS, LABEL_BASE_CLASS } from "./ui";
 
-const inputClass =
-  "min-h-11 w-full border border-line bg-bg px-4 py-2.5 text-sm text-ink transition-colors placeholder:text-ink-placeholder focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
-const errorInputClass = "border-red-600 focus:border-red-600 focus:ring-red-600";
-const labelClass =
-  "mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-muted";
+const ERROR_INPUT_CLASS =
+  "border-status-err-line focus-visible:border-status-err-ink focus-visible:outline-status-err-ink";
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} role="status" className="mt-1.5 text-xs text-red-600">
+    <p id={id} role="status" className="mt-1.5 text-xs font-medium text-status-err-ink">
       {message}
     </p>
   );
@@ -73,16 +71,21 @@ export function TalentForm() {
     setTouched((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
   }
 
-  function handleChange(e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
+  function handleChange(
+    e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+  ) {
     const target = e.target;
     const field = target.name as TalentField;
     const value =
-      target instanceof HTMLInputElement && target.type === "checkbox" ? target.checked : target.value;
+      target instanceof HTMLInputElement && target.type === "checkbox"
+        ? target.checked
+        : target.value;
     setValue(field, value);
 
     const discrete =
       target instanceof HTMLSelectElement ||
-      (target instanceof HTMLInputElement && (target.type === "checkbox" || target.type === "radio"));
+      (target instanceof HTMLInputElement &&
+        (target.type === "checkbox" || target.type === "radio"));
     if (discrete) markTouched(field);
   }
 
@@ -138,20 +141,23 @@ export function TalentForm() {
         ref={successRef}
         role="status"
         tabIndex={-1}
-        className="grid gap-3 border border-emerald-300 bg-emerald-50 p-6"
+        className="grid gap-4 rounded-md border border-status-ok-line bg-status-ok-bg p-6 text-status-ok-ink sm:p-8"
       >
-        <p className="m-0 text-base font-bold text-emerald-800">¡Gracias por tu interés en Nexova!</p>
-        <p className="m-0 text-sm text-emerald-700">
-          Hemos recibido tu información. Nuestro equipo de selección la revisará y te contactaremos en
-          caso de que tu perfil encaje con alguna de nuestras oportunidades actuales o futuras.
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em]">
+          Solicitud registrada
         </p>
-        <p className="m-0 text-sm text-emerald-700">
+        <p className="m-0 font-display text-xl font-bold">¡Gracias por tu interés en Nexova!</p>
+        <p className="m-0 text-sm leading-relaxed opacity-95">
+          Hemos recibido tu información. Nuestro equipo de selección la revisará y te contactaremos
+          en caso de que tu perfil encaje con alguna de nuestras oportunidades actuales o futuras.
+        </p>
+        <p className="m-0 text-sm leading-relaxed opacity-95">
           Mientras tanto, síguenos en{" "}
           <a
             href="https://linkedin.com/company/nexova"
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold underline hover:text-emerald-900"
+            className="font-semibold underline underline-offset-4 hover:opacity-80"
           >
             LinkedIn
           </a>{" "}
@@ -163,7 +169,7 @@ export function TalentForm() {
             handleClear();
             setSubmitted(false);
           }}
-          className="mt-1 justify-self-start border border-emerald-600 bg-transparent px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500"
+          className={buttonStyles("secondary", "sm", "mt-1 justify-self-start")}
         >
           Enviar otra solicitud
         </button>
@@ -172,34 +178,78 @@ export function TalentForm() {
   }
 
   const isLastStep = step === STEP_FIELDS.length - 1;
-  const commentsRemaining = values.comments.length;
+  const commentsCount = values.comments.length;
 
   return (
-    <div className="border border-line bg-bg-alt/40">
-      <div className="border-b border-line px-6 py-5 sm:px-8">
-        <h2 className="font-display text-xl font-semibold text-ink">Registro de Talento</h2>
-        <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-accent" aria-live="polite">
-          Paso {step + 1} de {STEP_FIELDS.length} — {STEP_LABELS[step]}
-        </p>
-        <div className="mt-4 flex items-center gap-2" aria-hidden="true">
-          {STEP_FIELDS.map((_, i) => (
-            <span
-              key={i}
-              className={`h-1 flex-1 ${i <= step ? "bg-accent" : "bg-line"}`}
-            />
-          ))}
+    <div className="overflow-hidden rounded-md border border-line bg-surface">
+      {/* Indicador editorial de progreso en 3 pasos */}
+      <div className="border-b border-line bg-bg-alt/55 px-5 py-5 sm:px-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-ink">Solicitud de candidatura</h2>
+          <span
+            className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-accent tabular-nums"
+            aria-live="polite"
+          >
+            Paso {step + 1} de {STEP_FIELDS.length}
+          </span>
         </div>
+
+        <ol className="mt-4 grid grid-cols-3 gap-2 sm:gap-3" aria-label="Progreso del formulario">
+          {STEP_FIELDS.map((_, i) => {
+            const active = i === step;
+            const completed = i < step;
+            return (
+              <li key={i} className="min-w-0">
+                <div
+                  className={`mb-2 h-1 rounded-full transition-colors duration-150 ${
+                    completed || active ? "bg-accent" : "bg-line"
+                  }`}
+                  aria-hidden="true"
+                />
+                {completed ? (
+                  <button
+                    type="button"
+                    onClick={() => goToStep(i)}
+                    className="flex w-full min-w-0 items-baseline gap-1.5 text-left transition-colors duration-150 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <span className="font-mono text-[10px] font-semibold text-accent tabular-nums">
+                      0{i + 1}
+                    </span>
+                    <span className="truncate text-xs font-medium text-ink">{STEP_LABELS[i]}</span>
+                  </button>
+                ) : (
+                  <div className="flex min-w-0 items-baseline gap-1.5">
+                    <span
+                      className={`font-mono text-[10px] font-semibold tabular-nums ${
+                        active ? "text-accent" : "text-muted"
+                      }`}
+                    >
+                      0{i + 1}
+                    </span>
+                    <span
+                      className={`truncate text-xs ${
+                        active ? "font-semibold text-ink" : "text-muted"
+                      }`}
+                    >
+                      {STEP_LABELS[i]}
+                    </span>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </div>
 
-      <div className="px-6 py-8 sm:px-8">
+      <div className="px-5 py-7 sm:px-8">
         {summaryMessages.length > 0 && (
           <div
-            className="mb-6 border border-red-300 bg-red-50 p-4 text-sm text-red-700"
+            className="mb-6 rounded-md border border-status-err-line bg-status-err-bg p-4 text-sm text-status-err-ink"
             role="alert"
             aria-live="assertive"
           >
-            <p className="font-bold">Por favor, corrige los errores antes de continuar:</p>
-            <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-red-600">
+            <p className="font-semibold">Por favor, corrige los errores antes de continuar:</p>
+            <ul className="mt-2 list-inside list-disc space-y-1 text-xs opacity-95">
               {summaryMessages.map((m) => (
                 <li key={m}>{m}</li>
               ))}
@@ -209,12 +259,19 @@ export function TalentForm() {
 
         <form ref={formRef} onSubmit={handleSubmit} noValidate>
           {/* Paso 1 */}
-          <div className={step === 0 ? "space-y-4" : "hidden"}>
-            <h3 className="mb-2 font-display text-lg font-semibold text-ink">1. Datos de Contacto</h3>
+          <div className={step === 0 ? "space-y-5" : "hidden"}>
+            <div className="border-b border-line pb-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent tabular-nums">
+                01
+              </p>
+              <h3 className="mt-0.5 font-display text-lg font-bold text-ink">Datos de contacto</h3>
+            </div>
 
             <div>
-              <label htmlFor="fullName" className={labelClass}>
-                Nombre Completo <span className="text-red-600">*</span>
+              <label htmlFor="fullName" className={LABEL_BASE_CLASS}>
+                <span>
+                  Nombre completo <span className="text-status-err-ink">*</span>
+                </span>
               </label>
               <input
                 type="text"
@@ -227,15 +284,19 @@ export function TalentForm() {
                 aria-invalid={Boolean(shownError("fullName"))}
                 aria-describedby="fullNameError"
                 placeholder="Ej. Carlos Mendoza"
-                className={`${inputClass} ${shownError("fullName") ? errorInputClass : ""}`}
+                className={`mt-1.5 ${FIELD_BASE_CLASS} ${
+                  shownError("fullName") ? ERROR_INPUT_CLASS : ""
+                }`}
               />
               <FieldError id="fullNameError" message={shownError("fullName")} />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <div>
-                <label htmlFor="email" className={labelClass}>
-                  Correo Electrónico <span className="text-red-600">*</span>
+                <label htmlFor="email" className={LABEL_BASE_CLASS}>
+                  <span>
+                    Correo electrónico <span className="text-status-err-ink">*</span>
+                  </span>
                 </label>
                 <input
                   type="email"
@@ -248,14 +309,18 @@ export function TalentForm() {
                   aria-invalid={Boolean(shownError("email"))}
                   aria-describedby="emailError"
                   placeholder="nombre@empresa.com"
-                  className={`${inputClass} ${shownError("email") ? errorInputClass : ""}`}
+                  className={`mt-1.5 ${FIELD_BASE_CLASS} ${
+                    shownError("email") ? ERROR_INPUT_CLASS : ""
+                  }`}
                 />
                 <FieldError id="emailError" message={shownError("email")} />
               </div>
 
               <div>
-                <label htmlFor="phone" className={labelClass}>
-                  Teléfono <span className="text-red-600">*</span>
+                <label htmlFor="phone" className={LABEL_BASE_CLASS}>
+                  <span>
+                    Teléfono <span className="text-status-err-ink">*</span>
+                  </span>
                 </label>
                 <input
                   type="tel"
@@ -268,15 +333,19 @@ export function TalentForm() {
                   aria-invalid={Boolean(shownError("phone"))}
                   aria-describedby="phoneError"
                   placeholder="+34 612 345 678"
-                  className={`${inputClass} ${shownError("phone") ? errorInputClass : ""}`}
+                  className={`mt-1.5 ${FIELD_BASE_CLASS} font-mono tabular-nums ${
+                    shownError("phone") ? ERROR_INPUT_CLASS : ""
+                  }`}
                 />
                 <FieldError id="phoneError" message={shownError("phone")} />
               </div>
             </div>
 
             <div>
-              <label htmlFor="country" className={labelClass}>
-                País de Residencia <span className="text-red-600">*</span>
+              <label htmlFor="country" className={LABEL_BASE_CLASS}>
+                <span>
+                  País de residencia <span className="text-status-err-ink">*</span>
+                </span>
               </label>
               <select
                 id="country"
@@ -287,7 +356,9 @@ export function TalentForm() {
                 aria-required="true"
                 aria-invalid={Boolean(shownError("country"))}
                 aria-describedby="countryError"
-                className={`${inputClass} cursor-pointer appearance-none ${shownError("country") ? errorInputClass : ""}`}
+                className={`mt-1.5 cursor-pointer ${FIELD_BASE_CLASS} ${
+                  shownError("country") ? ERROR_INPUT_CLASS : ""
+                }`}
               >
                 <option value="" disabled hidden>
                   Seleccione su país...
@@ -303,13 +374,20 @@ export function TalentForm() {
           </div>
 
           {/* Paso 2 */}
-          <div className={step === 1 ? "space-y-4" : "hidden"}>
-            <h3 className="mb-2 font-display text-lg font-semibold text-ink">2. Perfil Profesional</h3>
+          <div className={step === 1 ? "space-y-5" : "hidden"}>
+            <div className="border-b border-line pb-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent tabular-nums">
+                02
+              </p>
+              <h3 className="mt-0.5 font-display text-lg font-bold text-ink">Perfil profesional</h3>
+            </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <div>
-                <label htmlFor="yearsExperience" className={labelClass}>
-                  Años de Experiencia <span className="text-red-600">*</span>
+                <label htmlFor="yearsExperience" className={LABEL_BASE_CLASS}>
+                  <span>
+                    Años de experiencia <span className="text-status-err-ink">*</span>
+                  </span>
                 </label>
                 <input
                   type="number"
@@ -324,14 +402,18 @@ export function TalentForm() {
                   aria-invalid={Boolean(shownError("yearsExperience"))}
                   aria-describedby="yearsExperienceError"
                   placeholder="Ej. 5"
-                  className={`${inputClass} ${shownError("yearsExperience") ? errorInputClass : ""}`}
+                  className={`mt-1.5 ${FIELD_BASE_CLASS} font-mono tabular-nums ${
+                    shownError("yearsExperience") ? ERROR_INPUT_CLASS : ""
+                  }`}
                 />
                 <FieldError id="yearsExperienceError" message={shownError("yearsExperience")} />
               </div>
 
               <div>
-                <label htmlFor="englishLevel" className={labelClass}>
-                  Nivel de Inglés <span className="text-red-600">*</span>
+                <label htmlFor="englishLevel" className={LABEL_BASE_CLASS}>
+                  <span>
+                    Nivel de inglés <span className="text-status-err-ink">*</span>
+                  </span>
                 </label>
                 <select
                   id="englishLevel"
@@ -342,7 +424,9 @@ export function TalentForm() {
                   aria-required="true"
                   aria-invalid={Boolean(shownError("englishLevel"))}
                   aria-describedby="englishLevelError"
-                  className={`${inputClass} cursor-pointer appearance-none ${shownError("englishLevel") ? errorInputClass : ""}`}
+                  className={`mt-1.5 cursor-pointer ${FIELD_BASE_CLASS} ${
+                    shownError("englishLevel") ? ERROR_INPUT_CLASS : ""
+                  }`}
                 >
                   <option value="" disabled hidden>
                     Seleccione su nivel...
@@ -358,8 +442,10 @@ export function TalentForm() {
             </div>
 
             <div>
-              <label htmlFor="sector" className={labelClass}>
-                Sector de Interés <span className="text-red-600">*</span>
+              <label htmlFor="sector" className={LABEL_BASE_CLASS}>
+                <span>
+                  Sector de interés <span className="text-status-err-ink">*</span>
+                </span>
               </label>
               <select
                 id="sector"
@@ -370,7 +456,9 @@ export function TalentForm() {
                 aria-required="true"
                 aria-invalid={Boolean(shownError("sector"))}
                 aria-describedby="sectorError"
-                className={`${inputClass} cursor-pointer appearance-none ${shownError("sector") ? errorInputClass : ""}`}
+                className={`mt-1.5 cursor-pointer ${FIELD_BASE_CLASS} ${
+                  shownError("sector") ? ERROR_INPUT_CLASS : ""
+                }`}
               >
                 <option value="" disabled hidden>
                   Seleccione un sector...
@@ -385,32 +473,47 @@ export function TalentForm() {
             </div>
 
             <div>
-              <fieldset className="border border-line px-4 py-3" aria-describedby="availabilityError">
-                <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  Disponibilidad <span className="text-red-600">*</span>
+              <fieldset
+                className={`rounded-md border px-4 py-3.5 ${
+                  shownError("availability") ? "border-status-err-line" : "border-line"
+                }`}
+                aria-describedby="availabilityError"
+              >
+                <legend className="px-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                  Disponibilidad <span className="text-status-err-ink">*</span>
                 </legend>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {AVAILABILITY_OPTIONS.map((o) => (
-                    <label key={o.value} className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-                      <input
-                        type="radio"
-                        name="availability"
-                        value={o.value}
-                        checked={values.availability === o.value}
-                        onChange={handleChange}
-                        className="cursor-pointer border-line text-accent focus:ring-accent"
-                      />
-                      {o.label}
-                    </label>
-                  ))}
+                  {AVAILABILITY_OPTIONS.map((o) => {
+                    const checked = values.availability === o.value;
+                    return (
+                      <label
+                        key={o.value}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-sm transition-colors duration-150 ${
+                          checked
+                            ? "border-accent bg-accent-soft font-medium text-ink"
+                            : "border-line bg-bg text-ink hover:border-accent/60"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="availability"
+                          value={o.value}
+                          checked={checked}
+                          onChange={handleChange}
+                          className="cursor-pointer accent-accent"
+                        />
+                        {o.label}
+                      </label>
+                    );
+                  })}
                 </div>
               </fieldset>
               <FieldError id="availabilityError" message={shownError("availability")} />
             </div>
 
             <div>
-              <label htmlFor="linkedin" className={labelClass}>
-                LinkedIn (URL de perfil)
+              <label htmlFor="linkedin" className={LABEL_BASE_CLASS}>
+                <span>LinkedIn (URL del perfil)</span>
               </label>
               <input
                 type="url"
@@ -422,23 +525,37 @@ export function TalentForm() {
                 aria-invalid={Boolean(shownError("linkedin"))}
                 aria-describedby="linkedinError"
                 placeholder="https://www.linkedin.com/in/tu-perfil"
-                className={`${inputClass} ${shownError("linkedin") ? errorInputClass : ""}`}
+                className={`mt-1.5 ${FIELD_BASE_CLASS} ${
+                  shownError("linkedin") ? ERROR_INPUT_CLASS : ""
+                }`}
               />
               <FieldError id="linkedinError" message={shownError("linkedin")} />
             </div>
           </div>
 
           {/* Paso 3 */}
-          <div className={step === 2 ? "space-y-4" : "hidden"}>
-            <h3 className="mb-2 font-display text-lg font-semibold text-ink">3. Confirmación y Envío</h3>
+          <div className={step === 2 ? "space-y-5" : "hidden"}>
+            <div className="border-b border-line pb-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent tabular-nums">
+                03
+              </p>
+              <h3 className="mt-0.5 font-display text-lg font-bold text-ink">
+                Confirmación y envío
+              </h3>
+            </div>
 
             <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label htmlFor="comments" className={`${labelClass} mb-0`}>
-                  Comentarios Adicionales
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label htmlFor="comments" className={LABEL_BASE_CLASS}>
+                  <span>Comentarios adicionales</span>
                 </label>
-                <span className="text-xs text-ink-muted" aria-live="polite">
-                  {commentsRemaining}/{COMMENTS_MAX}
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    commentsCount >= COMMENTS_MAX - 50 ? "font-semibold text-status-warn-ink" : "text-muted"
+                  }`}
+                  aria-live="polite"
+                >
+                  {commentsCount}/{COMMENTS_MAX}
                 </span>
               </div>
               <textarea
@@ -451,29 +568,33 @@ export function TalentForm() {
                 onBlur={handleBlur}
                 aria-describedby="commentsError"
                 placeholder="Cuéntanos algo más sobre tu perfil (máx. 500 caracteres)..."
-                className={`${inputClass} resize-none ${shownError("comments") ? errorInputClass : ""}`}
+                className={`${FIELD_BASE_CLASS} resize-y ${
+                  shownError("comments") ? ERROR_INPUT_CLASS : ""
+                }`}
               />
               <FieldError id="commentsError" message={shownError("comments")} />
             </div>
 
-            <div className="flex items-start">
-              <input
-                id="terms"
-                name="terms"
-                type="checkbox"
-                checked={values.terms}
-                onChange={handleChange}
-                aria-required="true"
-                aria-invalid={Boolean(shownError("terms"))}
-                aria-describedby="termsError"
-                className="mt-0.5 h-4 w-4 cursor-pointer border-line text-accent focus:ring-accent"
-              />
-              <div className="ml-3 text-sm">
-                <label htmlFor="terms" className="cursor-pointer font-medium text-ink-muted">
-                  Acepto el tratamiento de datos para la evaluación operativa entre las sedes de
-                  Valencia y Miami. <span className="text-red-600">*</span>
-                </label>
-                <FieldError id="termsError" message={shownError("terms")} />
+            <div className="rounded-md border border-line bg-bg-alt/55 p-4">
+              <div className="flex items-start gap-3">
+                <input
+                  id="terms"
+                  name="terms"
+                  type="checkbox"
+                  checked={values.terms}
+                  onChange={handleChange}
+                  aria-required="true"
+                  aria-invalid={Boolean(shownError("terms"))}
+                  aria-describedby="termsError"
+                  className="mt-0.5 h-4 w-4 cursor-pointer accent-accent"
+                />
+                <div className="text-sm">
+                  <label htmlFor="terms" className="cursor-pointer leading-relaxed text-ink">
+                    Acepto política de datos para la evaluación operativa entre las sedes de
+                    Valencia y Miami. <span className="text-status-err-ink">*</span>
+                  </label>
+                  <FieldError id="termsError" message={shownError("terms")} />
+                </div>
               </div>
             </div>
           </div>
@@ -483,17 +604,17 @@ export function TalentForm() {
             <button
               type="button"
               onClick={handleClear}
-              className="self-start text-xs font-semibold text-ink-muted underline underline-offset-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:self-auto"
+              className="self-start rounded-sm text-xs font-medium text-muted underline underline-offset-4 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:self-auto"
             >
               Limpiar formulario
             </button>
 
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-col gap-2.5 sm:flex-row">
               {step > 0 && (
                 <button
                   type="button"
                   onClick={() => goToStep(step - 1)}
-                  className="border border-ink/25 px-6 py-3 text-sm font-semibold text-ink transition-colors hover:border-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-ink/10"
+                  className={buttonStyles("secondary", "md", "px-5 py-2.5")}
                 >
                   Atrás
                 </button>
@@ -502,7 +623,7 @@ export function TalentForm() {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-strong focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                  className={buttonStyles("primary", "md", "px-6 py-2.5")}
                 >
                   Siguiente
                 </button>
@@ -510,9 +631,9 @@ export function TalentForm() {
               {isLastStep && (
                 <button
                   type="submit"
-                  className="bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-strong focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                  className={buttonStyles("primary", "md", "px-6 py-2.5")}
                 >
-                  Enviar Formulario a Nexova
+                  Enviar solicitud
                 </button>
               )}
             </div>

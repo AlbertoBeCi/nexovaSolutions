@@ -3,7 +3,7 @@ import Link from "next/link";
 const NAV_ITEMS = [
   { href: "/#inicio", label: "Inicio" },
   { href: "/#servicios", label: "Servicios" },
-  { href: "/#talento", label: "Por qué Nexova" },
+  { href: "/talento", label: "Talento" },
   { href: "/#contacto", label: "Contacto" },
 ];
 
@@ -15,9 +15,10 @@ export function SiteNavigation({
   variant: "desktop" | "mobile";
   onNavigate?: () => void;
 }) {
-  const className = variant === "desktop"
-    ? "px-2 py-1 text-sm font-medium text-ink-muted transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    : "px-3 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-accent-soft hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  const className =
+    variant === "desktop"
+      ? "rounded-sm px-2 py-1 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      : "rounded-md px-3 py-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-accent-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
   return NAV_ITEMS.map((item) => (
     <Link key={item.href} href={item.href} onClick={onNavigate} className={className}>
