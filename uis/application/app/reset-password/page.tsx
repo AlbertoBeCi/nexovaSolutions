@@ -12,6 +12,7 @@ import { Suspense, useEffect, useState, type FormEvent } from "react";
 
 import { resetPassword } from "@/lib/auth-api";
 import { ERROR_CLASS, FIELD_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS } from "@/app/_components/form-styles";
+import { Card, SectionKicker } from "@/app/_components/ui";
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -50,63 +51,75 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <main className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center gap-6 px-6 py-10">
-        <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">Enlace inválido</h1>
-        <p className={ERROR_CLASS}>
-          Este enlace no incluye un token de restablecimiento. Pide uno nuevo desde{" "}
-          <Link href="/forgot-password" className="underline">
-            ¿Olvidaste tu contraseña?
-          </Link>
-          .
-        </p>
+      <main className="mx-auto flex min-h-[75vh] w-full max-w-md flex-col justify-center px-4 py-10">
+        <Card padding="lg" className="flex flex-col gap-5">
+          <header className="flex flex-col gap-2 border-b border-line pb-4">
+            <SectionKicker>Seguridad de cuenta</SectionKicker>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+              Enlace inválido
+            </h1>
+          </header>
+          <p role="alert" className={ERROR_CLASS}>
+            Este enlace no incluye un token de restablecimiento. Pide uno nuevo desde{" "}
+            <Link href="/forgot-password" className="font-medium underline underline-offset-4">
+              ¿Olvidaste tu contraseña?
+            </Link>
+            .
+          </p>
+        </Card>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center gap-6 px-6 py-10">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">Restablecer contraseña</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Elige una contraseña nueva de al menos 8 caracteres, con mayúscula, minúscula y número.
-        </p>
-      </header>
-
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-        <label className={LABEL_CLASS}>
-          Nueva contraseña
-          <input
-            type="password"
-            required
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            className={FIELD_CLASS}
-          />
-        </label>
-
-        <label className={LABEL_CLASS}>
-          Confirmar contraseña
-          <input
-            type="password"
-            required
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            className={FIELD_CLASS}
-          />
-        </label>
-
-        {errorMessage && (
-          <p role="alert" className={ERROR_CLASS}>
-            {errorMessage}
+    <main className="mx-auto flex min-h-[75vh] w-full max-w-md flex-col justify-center px-4 py-10">
+      <Card padding="lg" className="flex flex-col gap-6">
+        <header className="flex flex-col gap-2 border-b border-line pb-4">
+          <SectionKicker>Seguridad de cuenta</SectionKicker>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+            Restablecer contraseña
+          </h1>
+          <p className="text-sm text-muted">
+            Elige una contraseña nueva de al menos 8 caracteres, con mayúscula, minúscula y número.
           </p>
-        )}
+        </header>
 
-        <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
-          {submitting ? "Guardando..." : "Restablecer contraseña"}
-        </button>
-      </form>
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+          <label className={LABEL_CLASS}>
+            Nueva contraseña
+            <input
+              type="password"
+              required
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              className={FIELD_CLASS}
+            />
+          </label>
+
+          <label className={LABEL_CLASS}>
+            Confirmar contraseña
+            <input
+              type="password"
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              className={FIELD_CLASS}
+            />
+          </label>
+
+          {errorMessage && (
+            <p role="alert" className={ERROR_CLASS}>
+              {errorMessage}
+            </p>
+          )}
+
+          <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
+            {submitting ? "Guardando…" : "Restablecer contraseña"}
+          </button>
+        </form>
+      </Card>
     </main>
   );
 }

@@ -11,6 +11,7 @@ import { useState, type FormEvent } from "react";
 
 import { forgotPassword } from "@/lib/auth-api";
 import { ERROR_CLASS, FIELD_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SUCCESS_CLASS } from "@/app/_components/form-styles";
+import { Card, SectionKicker } from "@/app/_components/ui";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -33,50 +34,57 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center gap-6 px-6 py-10">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">¿Olvidaste tu contraseña?</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Escribe tu email y, si está registrado, te enviamos instrucciones para restablecerla.
-        </p>
-      </header>
+    <main className="mx-auto flex min-h-[75vh] w-full max-w-md flex-col justify-center px-4 py-10">
+      <Card padding="lg" className="flex flex-col gap-6">
+        <header className="flex flex-col gap-2 border-b border-line pb-4">
+          <SectionKicker>Seguridad de cuenta</SectionKicker>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+            ¿Olvidaste tu contraseña?
+          </h1>
+          <p className="text-sm text-muted">
+            Escribe tu email y, si está registrado, te enviamos instrucciones para restablecerla.
+          </p>
+        </header>
 
-      {sent ? (
-        <p className={SUCCESS_CLASS}>
-          Si el email está registrado, enviamos instrucciones para restablecer la contraseña.
-        </p>
-      ) : (
-        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-          <label className={LABEL_CLASS}>
-            Email
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className={FIELD_CLASS}
-            />
-          </label>
+        {sent ? (
+          <p role="status" className={SUCCESS_CLASS}>
+            Si el email está registrado, enviamos instrucciones para restablecer la contraseña.
+          </p>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+            <label className={LABEL_CLASS}>
+              Email
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className={FIELD_CLASS}
+              />
+            </label>
 
-          {errorMessage && (
-            <p role="alert" className={ERROR_CLASS}>
-              {errorMessage}
-            </p>
-          )}
+            {errorMessage && (
+              <p role="alert" className={ERROR_CLASS}>
+                {errorMessage}
+              </p>
+            )}
 
-          <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
-            {submitting ? "Enviando..." : "Enviar instrucciones"}
-          </button>
-        </form>
-      )}
+            <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
+              {submitting ? "Enviando…" : "Enviar instrucciones"}
+            </button>
+          </form>
+        )}
 
-      <Link
-        href="/login"
-        className="text-center text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
-      >
-        Volver a iniciar sesión
-      </Link>
+        <div className="border-t border-line pt-4 text-center text-sm font-medium">
+          <Link
+            href="/login"
+            className="text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Volver a iniciar sesión
+          </Link>
+        </div>
+      </Card>
     </main>
   );
 }

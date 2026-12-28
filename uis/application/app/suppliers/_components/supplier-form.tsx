@@ -8,6 +8,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorState,
+  FIELD_BASE_CLASS,
+  LABEL_BASE_CLASS,
+  SectionKicker,
+} from "@/app/_components/ui";
 import { createSupplier } from "@/lib/suppliers-api";
 import {
   CATEGORY_LABELS,
@@ -45,10 +54,6 @@ const EMPTY_FORM: FormState = {
   contactEmail: "",
   notes: "",
 };
-
-const FIELD_CLASS =
-  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus-visible:outline-zinc-50";
-const LABEL_CLASS = "flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300";
 
 function validate(form: FormState): string | null {
   if (!form.name.trim()) return "El nombre es obligatorio.";
@@ -124,159 +129,156 @@ export function SupplierForm({
   }
 
   return (
-    <section
-      aria-labelledby="supplier-form-title"
-      className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800"
-    >
-      <h2 id="supplier-form-title" className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-        Registrar proveedor
-      </h2>
-
-      <form onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
-        <label className={`${LABEL_CLASS} sm:col-span-2`}>
-          Nombre *
-          <input
-            type="text"
-            value={form.name}
-            onChange={(event) => update("name", event.target.value)}
-            autoComplete="organization"
-            className={FIELD_CLASS}
-          />
-        </label>
-
-        <label className={LABEL_CLASS}>
-          País *
-          <select
-            value={form.country}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (isSupplierCountry(value)) update("country", value);
-            }}
-            className={FIELD_CLASS}
-          >
-            {SUPPLIER_COUNTRIES.map((country) => (
-              <option key={country} value={country}>
-                {COUNTRY_LABELS[country]}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className={LABEL_CLASS}>
-          Tarifa mensual ({currency}) *
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder="0,00"
-            value={form.monthlyRate}
-            onChange={(event) => update("monthlyRate", event.target.value)}
-            className={`${FIELD_CLASS} tabular-nums`}
-          />
-          <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
-            La moneda se fija según el país del contrato.
-          </span>
-        </label>
-
-        <fieldset className="flex flex-col gap-2 sm:col-span-2">
-          <legend className="mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">Categorías *</legend>
-          <div className="flex flex-wrap gap-2">
-            {SUPPLIER_CATEGORIES.map((category) => {
-              const checked = form.categories.includes(category);
-              return (
-                <label
-                  key={category}
-                  className={`relative flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-sm ring-1 ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-zinc-900 dark:has-focus-visible:outline-zinc-50 ${
-                    checked
-                      ? "bg-zinc-900 text-white ring-zinc-900 dark:bg-zinc-50 dark:text-zinc-900 dark:ring-zinc-50"
-                      : "text-zinc-700 ring-zinc-300 hover:bg-zinc-100 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleCategory(category)}
-                    className="sr-only"
-                  />
-                  {CATEGORY_LABELS[category]}
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <label className={LABEL_CLASS}>
-          Estado
-          <select
-            value={form.status}
-            onChange={(event) => update("status", event.target.value as SupplierStatus)}
-            className={FIELD_CLASS}
-          >
-            {SUPPLIER_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className={LABEL_CLASS}>
-          Fecha de renovación
-          <input
-            type="date"
-            value={form.contractRenewalDate}
-            onChange={(event) => update("contractRenewalDate", event.target.value)}
-            className={FIELD_CLASS}
-          />
-        </label>
-
-        <label className={`${LABEL_CLASS} sm:col-span-2`}>
-          Email de contacto
-          <input
-            type="email"
-            value={form.contactEmail}
-            onChange={(event) => update("contactEmail", event.target.value)}
-            autoComplete="off"
-            className={FIELD_CLASS}
-          />
-        </label>
-
-        <label className={`${LABEL_CLASS} sm:col-span-2`}>
-          Notas internas
-          <textarea
-            rows={2}
-            value={form.notes}
-            onChange={(event) => update("notes", event.target.value)}
-            className={FIELD_CLASS}
-          />
-        </label>
-
-        {errorMessage && (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-          >
-            {errorMessage}
-          </p>
-        )}
-
-        <div className="flex gap-3 sm:col-span-2">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300 dark:focus-visible:outline-zinc-50"
-          >
-            {submitting ? "Registrando..." : "Registrar proveedor"}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={submitting}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:focus-visible:outline-zinc-50"
-          >
-            Cancelar
-          </button>
+    <Card padding="lg">
+      <section aria-labelledby="supplier-form-title" className="space-y-5">
+        <div className="space-y-1.5 border-b border-line pb-4">
+          <SectionKicker index="Alta">Proveedores · Nuevo contrato</SectionKicker>
+          <h2 id="supplier-form-title" className="font-display text-xl font-bold text-ink">
+            Registrar proveedor
+          </h2>
         </div>
-      </form>
-    </section>
+
+        <form onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+          <label className={`${LABEL_BASE_CLASS} sm:col-span-2`}>
+            Nombre *
+            <input
+              type="text"
+              value={form.name}
+              onChange={(event) => update("name", event.target.value)}
+              autoComplete="organization"
+              className={FIELD_BASE_CLASS}
+            />
+          </label>
+
+          <label className={LABEL_BASE_CLASS}>
+            País *
+            <select
+              value={form.country}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (isSupplierCountry(value)) update("country", value);
+              }}
+              className={FIELD_BASE_CLASS}
+            >
+              {SUPPLIER_COUNTRIES.map((country) => (
+                <option key={country} value={country}>
+                  {COUNTRY_LABELS[country]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={LABEL_BASE_CLASS}>
+            <span className="flex items-center justify-between gap-2">
+              <span>Tarifa mensual *</span>
+              <Badge tone="neutral" mono>
+                {currency}
+              </Badge>
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={form.monthlyRate}
+              onChange={(event) => update("monthlyRate", event.target.value)}
+              className={`${FIELD_BASE_CLASS} font-mono tabular-nums`}
+            />
+            <span className="font-sans text-xs font-normal tracking-normal text-muted normal-case">
+              La moneda se fija según el país del contrato (sin conversiones).
+            </span>
+          </label>
+
+          <fieldset className="flex flex-col gap-2 sm:col-span-2">
+            <legend className="mb-1 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+              Categorías *
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {SUPPLIER_CATEGORIES.map((category) => {
+                const checked = form.categories.includes(category);
+                return (
+                  <label
+                    key={category}
+                    className={`relative flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
+                      checked
+                        ? "border-accent bg-accent font-medium text-accent-ink"
+                        : "border-line bg-bg text-ink hover:border-accent hover:bg-accent-soft"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleCategory(category)}
+                      className="sr-only"
+                    />
+                    {CATEGORY_LABELS[category]}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <label className={LABEL_BASE_CLASS}>
+            Estado
+            <select
+              value={form.status}
+              onChange={(event) => update("status", event.target.value as SupplierStatus)}
+              className={FIELD_BASE_CLASS}
+            >
+              {SUPPLIER_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={LABEL_BASE_CLASS}>
+            Fecha de renovación
+            <input
+              type="date"
+              value={form.contractRenewalDate}
+              onChange={(event) => update("contractRenewalDate", event.target.value)}
+              className={`${FIELD_BASE_CLASS} font-mono tabular-nums`}
+            />
+          </label>
+
+          <label className={`${LABEL_BASE_CLASS} sm:col-span-2`}>
+            Email de contacto
+            <input
+              type="email"
+              value={form.contactEmail}
+              onChange={(event) => update("contactEmail", event.target.value)}
+              autoComplete="off"
+              className={FIELD_BASE_CLASS}
+            />
+          </label>
+
+          <label className={`${LABEL_BASE_CLASS} sm:col-span-2`}>
+            Notas internas
+            <textarea
+              rows={2}
+              value={form.notes}
+              onChange={(event) => update("notes", event.target.value)}
+              className={FIELD_BASE_CLASS}
+            />
+          </label>
+
+          {errorMessage && (
+            <div className="sm:col-span-2">
+              <ErrorState title="Revisa los datos del proveedor" message={errorMessage} />
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2.5 border-t border-line pt-4 sm:col-span-2">
+            <Button type="submit" variant="primary" disabled={submitting}>
+              {submitting ? "Registrando…" : "Registrar proveedor"}
+            </Button>
+            <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      </section>
+    </Card>
   );
 }

@@ -20,6 +20,12 @@ import {
   type IncidentFilters,
   type IncidentStatus,
 } from "@/types/incident";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  TableSkeleton,
+} from "@/app/_components/ui";
 import { IncidentFiltersBar } from "./incident-filters";
 import { IncidentTable } from "./incident-table";
 
@@ -152,75 +158,85 @@ export function IncidentsPanel() {
 
       <div aria-live="polite">
         {notice?.kind === "error" && (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-          >
-            {notice.text}
-          </p>
+          <ErrorState title="No se pudo actualizar el estado" message={notice.text} />
         )}
       </div>
 
-      {loading && !result && (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Cargando incidencias...</p>
-      )}
+      {loading && !result && <TableSkeleton rows={6} columns={6} label="Cargando incidencias…" />}
 
       {!loading && result?.errorMessage && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-        >
-          <p>{result.errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => setReloadToken((token) => token + 1)}
-            className="w-fit rounded-md px-3 py-1 font-medium ring-1 ring-red-300 ring-inset hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 dark:ring-red-800 dark:hover:bg-red-900"
-          >
-            Reintentar
-          </button>
-        </div>
+        <ErrorState
+          title="No se pudieron cargar las incidencias"
+          message={result.errorMessage}
+          onRetry={() => setReloadToken((token) => token + 1)}
+        />
       )}
 
       {result && !result.errorMessage && (
         <section aria-busy={loading} className={`flex flex-col gap-3 ${loading ? "opacity-60" : ""}`}>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted tabular-nums">
             {loading
-              ? "Actualizando..."
+              ? "Actualizando…"
               : `${count} ${count === 1 ? "incidencia" : "incidencias"}${hasFilters ? " con los filtros aplicados" : ""}`}
           </p>
           {count > 0 ? (
             <>
-              <IncidentTable incidents={pageIncidents} busyId={busyId} onStatusChange={handleStatusChange} />
+              <IncidentTable
+                incidents={pageIncidents}
+                busyId={busyId}
+                onStatusChange={handleStatusChange}
+              />
               {pageCount > 1 && (
-                <div className="flex items-center justify-between text-sm text-zinc-600 dark:text-zinc-400">
-                  <button
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     disabled={currentPage <= 1}
                     onClick={() => setPage((current) => current - 1)}
-                    className="rounded-md px-3 py-1.5 font-medium ring-1 ring-zinc-300 ring-inset hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:ring-zinc-700 dark:hover:bg-zinc-800 dark:focus-visible:outline-zinc-50"
                   >
                     Anterior
-                  </button>
-                  <span>
+                  </Button>
+                  <span className="font-mono text-xs text-muted tabular-nums">
                     Página {currentPage} de {pageCount}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     disabled={currentPage >= pageCount}
                     onClick={() => setPage((current) => current + 1)}
-                    className="rounded-md px-3 py-1.5 font-medium ring-1 ring-zinc-300 ring-inset hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:ring-zinc-700 dark:hover:bg-zinc-800 dark:focus-visible:outline-zinc-50"
                   >
                     Siguiente
-                  </button>
+                  </Button>
                 </div>
               )}
             </>
           ) : (
-            <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-10 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-              {hasFilters
-                ? "Ningún resultado para estos filtros."
-                : "Todavía no hay incidencias registradas."}
-            </p>
+            <EmptyState
+              kicker="Incidencias · Gestor"
+              title={
+                hasFilters
+                  ? "Ningún resultado para estos filtros"
+                  : "Todavía no hay incidencias registradas"
+              }
+              description={
+                hasFilters
+                  ? "Prueba a cambiar o limpiar los filtros de estado, origen y sede."
+                  : "Las incidencias dadas de alta en el gestor centralizado aparecerán aquí."
+              }
+              action={
+                hasFilters ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleFiltersChange({ status: null, origin: null, branch: null })}
+                  >
+                    Limpiar filtros
+                  </Button>
+                ) : undefined
+              }
+            />
           )}
         </section>
       )}

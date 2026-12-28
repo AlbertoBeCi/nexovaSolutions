@@ -9,6 +9,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ERROR_CLASS, FIELD_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SUCCESS_CLASS } from "@/app/_components/form-styles";
+import { Badge, Card } from "@/app/_components/ui";
 import { IncidentsApiError, createIncident } from "@/lib/incidents-api";
 import {
   INCIDENT_BRANCHES,
@@ -111,156 +112,178 @@ export function IncidentForm() {
   const branchHighlighted = form.origin === "branch";
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
-      <label className={`${LABEL_CLASS} sm:col-span-2`}>
-        Título *
-        <input
-          type="text"
-          value={form.title}
-          onChange={(event) => update("title", event.target.value)}
-          aria-invalid={fieldErrors.title ? true : undefined}
-          aria-describedby={fieldErrors.title ? "incident-title-error" : undefined}
-          className={FIELD_CLASS}
-        />
-        {fieldErrors.title && (
-          <p id="incident-title-error" role="alert" className="text-xs font-normal text-red-700 dark:text-red-300">
-            {fieldErrors.title}
-          </p>
-        )}
-      </label>
+    <Card padding="lg">
+      <form onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+        <label className={`${LABEL_CLASS} sm:col-span-2`}>
+          Título *
+          <input
+            type="text"
+            value={form.title}
+            onChange={(event) => update("title", event.target.value)}
+            aria-invalid={fieldErrors.title ? true : undefined}
+            aria-describedby={fieldErrors.title ? "incident-title-error" : undefined}
+            className={FIELD_CLASS}
+          />
+          {fieldErrors.title && (
+            <p
+              id="incident-title-error"
+              role="alert"
+              className="font-sans text-xs font-normal tracking-normal text-status-err-ink normal-case"
+            >
+              {fieldErrors.title}
+            </p>
+          )}
+        </label>
 
-      <label className={`${LABEL_CLASS} sm:col-span-2`}>
-        Descripción *
-        <textarea
-          rows={4}
-          value={form.description}
-          onChange={(event) => update("description", event.target.value)}
-          aria-invalid={fieldErrors.description ? true : undefined}
-          aria-describedby={fieldErrors.description ? "incident-description-error" : undefined}
-          className={FIELD_CLASS}
-        />
-        {fieldErrors.description && (
-          <p
-            id="incident-description-error"
-            role="alert"
-            className="text-xs font-normal text-red-700 dark:text-red-300"
+        <label className={`${LABEL_CLASS} sm:col-span-2`}>
+          Descripción *
+          <textarea
+            rows={4}
+            value={form.description}
+            onChange={(event) => update("description", event.target.value)}
+            aria-invalid={fieldErrors.description ? true : undefined}
+            aria-describedby={fieldErrors.description ? "incident-description-error" : undefined}
+            className={FIELD_CLASS}
+          />
+          {fieldErrors.description && (
+            <p
+              id="incident-description-error"
+              role="alert"
+              className="font-sans text-xs font-normal tracking-normal text-status-err-ink normal-case"
+            >
+              {fieldErrors.description}
+            </p>
+          )}
+        </label>
+
+        <label className={LABEL_CLASS}>
+          Categoría *
+          <select
+            value={form.category}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (isIncidentCategory(value)) update("category", value);
+            }}
+            aria-invalid={fieldErrors.category ? true : undefined}
+            aria-describedby={fieldErrors.category ? "incident-category-error" : undefined}
+            className={FIELD_CLASS}
           >
-            {fieldErrors.description}
-          </p>
-        )}
-      </label>
+            {INCIDENT_CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {INCIDENT_CATEGORY_LABELS[category]}
+              </option>
+            ))}
+          </select>
+          {fieldErrors.category && (
+            <p
+              id="incident-category-error"
+              role="alert"
+              className="font-sans text-xs font-normal tracking-normal text-status-err-ink normal-case"
+            >
+              {fieldErrors.category}
+            </p>
+          )}
+        </label>
 
-      <label className={LABEL_CLASS}>
-        Categoría *
-        <select
-          value={form.category}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (isIncidentCategory(value)) update("category", value);
-          }}
-          aria-invalid={fieldErrors.category ? true : undefined}
-          aria-describedby={fieldErrors.category ? "incident-category-error" : undefined}
-          className={FIELD_CLASS}
+        <label className={LABEL_CLASS}>
+          Origen *
+          <select
+            value={form.origin}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (isIncidentOrigin(value)) update("origin", value);
+            }}
+            aria-invalid={fieldErrors.origin ? true : undefined}
+            aria-describedby={fieldErrors.origin ? "incident-origin-error" : undefined}
+            className={FIELD_CLASS}
+          >
+            {INCIDENT_ORIGINS.map((origin) => (
+              <option key={origin} value={origin}>
+                {INCIDENT_ORIGIN_LABELS[origin]}
+              </option>
+            ))}
+          </select>
+          {fieldErrors.origin && (
+            <p
+              id="incident-origin-error"
+              role="alert"
+              className="font-sans text-xs font-normal tracking-normal text-status-err-ink normal-case"
+            >
+              {fieldErrors.origin}
+            </p>
+          )}
+        </label>
+
+        <label
+          className={`${LABEL_CLASS} sm:col-span-2 rounded-md border p-3.5 transition-colors duration-150 ${
+            branchHighlighted
+              ? "border-status-warn-line bg-status-warn-bg text-status-warn-ink"
+              : "border-transparent p-0"
+          }`}
         >
-          {INCIDENT_CATEGORIES.map((category) => (
-            <option key={category} value={category}>
-              {INCIDENT_CATEGORY_LABELS[category]}
-            </option>
-          ))}
-        </select>
-        {fieldErrors.category && (
-          <p id="incident-category-error" role="alert" className="text-xs font-normal text-red-700 dark:text-red-300">
-            {fieldErrors.category}
+          Sede *
+          <select
+            value={form.branch}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (isIncidentBranch(value)) update("branch", value);
+            }}
+            aria-invalid={fieldErrors.branch ? true : undefined}
+            aria-describedby={
+              [fieldErrors.branch ? "incident-branch-error" : null, branchHighlighted ? "incident-branch-hint" : null]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            className={FIELD_CLASS}
+          >
+            {INCIDENT_BRANCHES.map((branch) => (
+              <option key={branch} value={branch}>
+                {INCIDENT_BRANCH_LABELS[branch]}
+              </option>
+            ))}
+          </select>
+          {branchHighlighted && (
+            <p
+              id="incident-branch-hint"
+              className="font-sans text-xs font-medium tracking-normal text-status-warn-ink normal-case"
+            >
+              Estás reportando desde una sede específica
+            </p>
+          )}
+          {fieldErrors.branch && (
+            <p
+              id="incident-branch-error"
+              role="alert"
+              className="font-sans text-xs font-normal tracking-normal text-status-err-ink normal-case"
+            >
+              {fieldErrors.branch}
+            </p>
+          )}
+        </label>
+
+        <div className="flex items-center gap-2 border-t border-line pt-4 text-sm text-muted sm:col-span-2">
+          <span>Estado inicial:</span>
+          <Badge tone="info">Abierta</Badge>
+        </div>
+
+        {generalError && (
+          <p role="alert" className={`${ERROR_CLASS} sm:col-span-2`}>
+            {generalError}
           </p>
         )}
-      </label>
 
-      <label className={LABEL_CLASS}>
-        Origen *
-        <select
-          value={form.origin}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (isIncidentOrigin(value)) update("origin", value);
-          }}
-          aria-invalid={fieldErrors.origin ? true : undefined}
-          aria-describedby={fieldErrors.origin ? "incident-origin-error" : undefined}
-          className={FIELD_CLASS}
-        >
-          {INCIDENT_ORIGINS.map((origin) => (
-            <option key={origin} value={origin}>
-              {INCIDENT_ORIGIN_LABELS[origin]}
-            </option>
-          ))}
-        </select>
-        {fieldErrors.origin && (
-          <p id="incident-origin-error" role="alert" className="text-xs font-normal text-red-700 dark:text-red-300">
-            {fieldErrors.origin}
+        {success && (
+          <p role="status" className={`${SUCCESS_CLASS} sm:col-span-2`}>
+            Incidencia «{success.title}» registrada correctamente.
           </p>
         )}
-      </label>
 
-      <label
-        className={`${LABEL_CLASS} sm:col-span-2 rounded-lg border p-3 transition-colors ${
-          branchHighlighted
-            ? "border-amber-400 bg-amber-50 dark:border-amber-600 dark:bg-amber-950"
-            : "border-transparent"
-        }`}
-      >
-        Sede *
-        <select
-          value={form.branch}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (isIncidentBranch(value)) update("branch", value);
-          }}
-          aria-invalid={fieldErrors.branch ? true : undefined}
-          aria-describedby={
-            [fieldErrors.branch ? "incident-branch-error" : null, branchHighlighted ? "incident-branch-hint" : null]
-              .filter(Boolean)
-              .join(" ") || undefined
-          }
-          className={FIELD_CLASS}
-        >
-          {INCIDENT_BRANCHES.map((branch) => (
-            <option key={branch} value={branch}>
-              {INCIDENT_BRANCH_LABELS[branch]}
-            </option>
-          ))}
-        </select>
-        {branchHighlighted && (
-          <p id="incident-branch-hint" className="text-xs font-normal text-amber-800 dark:text-amber-300">
-            Estás reportando desde una sede específica
-          </p>
-        )}
-        {fieldErrors.branch && (
-          <p id="incident-branch-error" role="alert" className="text-xs font-normal text-red-700 dark:text-red-300">
-            {fieldErrors.branch}
-          </p>
-        )}
-      </label>
-
-      <p className="text-sm text-zinc-600 sm:col-span-2 dark:text-zinc-400">
-        Estado inicial: <span className="font-medium text-zinc-900 dark:text-zinc-50">Abierta</span>
-      </p>
-
-      {generalError && (
-        <p role="alert" className={`${ERROR_CLASS} sm:col-span-2`}>
-          {generalError}
-        </p>
-      )}
-
-      {success && (
-        <p role="status" className={`${SUCCESS_CLASS} sm:col-span-2`}>
-          Incidencia «{success.title}» registrada correctamente.
-        </p>
-      )}
-
-      <div className="sm:col-span-2">
-        <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
-          {submitting ? "Registrando..." : "Registrar incidencia"}
-        </button>
-      </div>
-    </form>
+        <div className="sm:col-span-2">
+          <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
+            {submitting ? "Registrando…" : "Registrar incidencia"}
+          </button>
+        </div>
+      </form>
+    </Card>
   );
 }
