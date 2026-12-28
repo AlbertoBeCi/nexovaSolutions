@@ -25,6 +25,13 @@ import {
   type Supplier,
   type SupplierFilters,
 } from "@/types/supplier";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  SuccessBanner,
+  TableSkeleton,
+} from "@/app/_components/ui";
 import { SupplierFiltersBar } from "./supplier-filters";
 import { SupplierForm } from "./supplier-form";
 import { SupplierTable } from "./supplier-table";
@@ -173,65 +180,47 @@ export function SuppliersDirectory() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <SupplierFiltersBar filters={filters} onChange={handleFiltersChange} />
         {!showForm && (
-          <button
+          <Button
             type="button"
+            variant="primary"
             onClick={() => {
               setNotice(null);
               setShowForm(true);
             }}
-            className="inline-flex w-fit items-center justify-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300 dark:focus-visible:outline-zinc-50"
+            className="w-fit shrink-0"
           >
             Registrar proveedor
-          </button>
+          </Button>
         )}
       </div>
 
       {showForm && <SupplierForm onCreated={handleCreated} onCancel={() => setShowForm(false)} />}
 
       <div aria-live="polite">
-        {notice?.kind === "success" && (
-          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-            {notice.text}
-          </p>
-        )}
+        {notice?.kind === "success" && <SuccessBanner message={notice.text} />}
       </div>
       {notice?.kind === "error" && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-        >
-          {notice.text}
-        </p>
+        <ErrorState title="No se pudo completar la acción" message={notice.text} />
       )}
 
-      {loading && !result && (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Cargando proveedores...</p>
-      )}
+      {loading && !result && <TableSkeleton rows={5} columns={6} label="Cargando proveedores…" />}
 
       {!loading && result?.errorMessage && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-        >
-          <p>{result.errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => setReloadToken((token) => token + 1)}
-            className="w-fit rounded-md px-3 py-1 font-medium ring-1 ring-red-300 ring-inset hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 dark:ring-red-800 dark:hover:bg-red-900"
-          >
-            Reintentar
-          </button>
-        </div>
+        <ErrorState
+          title="No se pudo cargar el directorio de proveedores"
+          message={result.errorMessage}
+          onRetry={() => setReloadToken((token) => token + 1)}
+        />
       )}
 
       {result && !result.errorMessage && (
         <section aria-busy={loading} className={`flex flex-col gap-3 ${loading ? "opacity-60" : ""}`}>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted tabular-nums">
             {loading
-              ? "Actualizando..."
+              ? "Actualizando…"
               : `${count} ${count === 1 ? "proveedor" : "proveedores"}${hasFilters ? " con los filtros aplicados" : ""}`}
           </p>
           {count > 0 ? (
@@ -243,11 +232,41 @@ export function SuppliersDirectory() {
               onDelete={handleDelete}
             />
           ) : (
-            <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-10 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-              {hasFilters
-                ? "Ningún proveedor coincide con los filtros seleccionados."
-                : "Todavía no hay proveedores registrados."}
-            </p>
+            <EmptyState
+              kicker="Directorio · Proveedores"
+              title={
+                hasFilters
+                  ? "Ningún proveedor coincide con los filtros"
+                  : "Sin proveedores registrados"
+              }
+              description={
+                hasFilters
+                  ? "Ajusta o limpia los filtros de país y categoría para volver a ver contratos activos o suspendidos."
+                  : "Da de alta el primer proveedor de España (EUR) o Estados Unidos (USD) para gestionar tarifas y renovaciones."
+              }
+              action={
+                hasFilters ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleFiltersChange({ country: null, category: null })}
+                  >
+                    Limpiar filtros
+                  </Button>
+                ) : !showForm ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setNotice(null);
+                      setShowForm(true);
+                    }}
+                  >
+                    Registrar proveedor
+                  </Button>
+                ) : undefined
+              }
+            />
           )}
         </section>
       )}

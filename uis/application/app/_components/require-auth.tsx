@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 
 import { getCurrentUser, logout } from "@/lib/auth-api";
 import type { User } from "@/types/auth";
+import { Card, SectionKicker, Skeleton } from "./ui";
 
 export function RequireAuth({
   children,
@@ -45,8 +46,15 @@ export function RequireAuth({
 
   if (!user) {
     return (
-      <main className="flex min-h-[50vh] items-center justify-center px-4 py-10">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Comprobando sesión…</p>
+      <main className="mx-auto flex min-h-[55vh] w-full max-w-md items-center justify-center px-4 py-10">
+        <Card padding="lg" className="w-full space-y-4">
+          <div role="status" aria-live="polite" className="space-y-3">
+            <SectionKicker>Sesión interna</SectionKicker>
+            <p className="font-display text-lg font-bold text-ink">Comprobando sesión…</p>
+            <Skeleton className="h-3.5 w-3/4" />
+            <Skeleton className="h-3.5 w-1/2" />
+          </div>
+        </Card>
       </main>
     );
   }

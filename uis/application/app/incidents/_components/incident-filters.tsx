@@ -6,6 +6,7 @@
 
 "use client";
 
+import { Card, FIELD_BASE_CLASS, LABEL_BASE_CLASS, buttonStyles } from "@/app/_components/ui";
 import {
   INCIDENT_BRANCHES,
   INCIDENT_BRANCH_LABELS,
@@ -19,9 +20,6 @@ import {
   type IncidentFilters,
 } from "@/types/incident";
 
-const SELECT_CLASS =
-  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus-visible:outline-zinc-50";
-
 export function IncidentFiltersBar({
   filters,
   onChange,
@@ -32,8 +30,8 @@ export function IncidentFiltersBar({
   const hasFilters = filters.status !== null || filters.origin !== null || filters.branch !== null;
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-      <label className="flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+    <Card padding="sm" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <label className={`${LABEL_BASE_CLASS} sm:min-w-44`}>
         Estado
         <select
           value={filters.status ?? ""}
@@ -41,7 +39,7 @@ export function IncidentFiltersBar({
             const value = event.target.value;
             onChange({ ...filters, status: isIncidentStatus(value) ? value : null });
           }}
-          className={SELECT_CLASS}
+          className={FIELD_BASE_CLASS}
         >
           <option value="">Todos los estados</option>
           {INCIDENT_STATUSES.map((status) => (
@@ -52,7 +50,7 @@ export function IncidentFiltersBar({
         </select>
       </label>
 
-      <label className="flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+      <label className={`${LABEL_BASE_CLASS} sm:min-w-48`}>
         Origen
         <select
           value={filters.origin ?? ""}
@@ -60,7 +58,7 @@ export function IncidentFiltersBar({
             const value = event.target.value;
             onChange({ ...filters, origin: isIncidentOrigin(value) ? value : null });
           }}
-          className={SELECT_CLASS}
+          className={FIELD_BASE_CLASS}
         >
           <option value="">Todos los orígenes</option>
           {INCIDENT_ORIGINS.map((origin) => (
@@ -71,7 +69,7 @@ export function IncidentFiltersBar({
         </select>
       </label>
 
-      <label className="flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+      <label className={`${LABEL_BASE_CLASS} sm:min-w-44`}>
         Sede
         <select
           value={filters.branch ?? ""}
@@ -79,7 +77,7 @@ export function IncidentFiltersBar({
             const value = event.target.value;
             onChange({ ...filters, branch: isIncidentBranch(value) ? value : null });
           }}
-          className={SELECT_CLASS}
+          className={FIELD_BASE_CLASS}
         >
           <option value="">Todas las sedes</option>
           {INCIDENT_BRANCHES.map((branch) => (
@@ -94,11 +92,11 @@ export function IncidentFiltersBar({
         <button
           type="button"
           onClick={() => onChange({ status: null, origin: null, branch: null })}
-          className="w-fit rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 underline-offset-4 hover:text-zinc-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50 dark:focus-visible:outline-zinc-50"
+          className={buttonStyles("ghost", "sm", "w-fit self-start sm:self-end")}
         >
           Limpiar filtros
         </button>
       )}
-    </div>
+    </Card>
   );
 }

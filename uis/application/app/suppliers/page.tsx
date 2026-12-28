@@ -6,6 +6,7 @@
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { SectionKicker, TableSkeleton } from "../_components/ui";
 import { SuppliersDirectory } from "./_components/suppliers-directory";
 
 export const metadata: Metadata = {
@@ -14,20 +15,17 @@ export const metadata: Metadata = {
 
 export default function SuppliersPage() {
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-10">
-      <header className="flex flex-col gap-1 border-b border-zinc-200 pb-6 dark:border-zinc-800">
-        <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
-          Directorio de proveedores
-        </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="flex flex-col gap-2 border-b border-line pb-5">
+        <SectionKicker index="03">Operativa · España EUR · EE. UU. USD</SectionKicker>
+        <h1 className="sr-only">Directorio de proveedores</h1>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted">
           Proveedores con contrato en España (EUR) y Estados Unidos (USD), sus tarifas mensuales y
-          su estado.
+          su estado. Cada moneda se gestiona de forma independiente sin conversiones.
         </p>
       </header>
 
-      <Suspense
-        fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Cargando proveedores...</p>}
-      >
+      <Suspense fallback={<TableSkeleton rows={5} columns={6} label="Cargando proveedores…" />}>
         <SuppliersDirectory />
       </Suspense>
     </main>

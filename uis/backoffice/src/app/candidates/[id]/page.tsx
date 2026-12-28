@@ -1,8 +1,7 @@
 /**
  * NEXOVA SOLUTIONS - candidates/[id]/page.tsx
- * Ficha de detalle de un candidato: datos personales, cambio rápido de
- * estado/etapa y gestión de notas internas. Cada acción es optimista solo
- * tras confirmar la respuesta de la API (no hay actualización optimista real).
+ * Ficha editorial de candidato con badge de estado, cambio rápido de estado/etapa
+ * y panel diferido de notas internas.
  */
 
 "use client";
@@ -11,18 +10,46 @@ import { Suspense, use, useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { CandidateSelect, STATUS_OPTIONS, STAGE_OPTIONS } from "../_components/candidate-select";
+import {
+  Badge,
+  buttonStyles,
+  Card,
+  EmptyState,
+  ErrorState,
+  SectionKicker,
+  Skeleton,
+  type BadgeTone,
+} from "../../_components/ui";
+import { CandidateSelect, STAGE_OPTIONS, STATUS_OPTIONS } from "../_components/candidate-select";
 import {
   getCandidateById,
   getCandidateResourceUrls,
   updateCandidateStatusStage,
 } from "../../../services/api";
-import { Candidate, CandidateStage, CandidateStatus } from "../../../types/candidate";
+import {
+  Candidate,
+  CandidateStage,
+  CandidateStatus,
+  stageLabels,
+  statusLabels,
+} from "../../../types/candidate";
+
+const STATUS_TONES: Record<CandidateStatus, BadgeTone> = {
+  received: "info",
+  in_progress: "warning",
+  selected: "success",
+  discarded: "danger",
+};
 
 const LazyCandidateNotesPanel = dynamic(
-  () => import("../_components/candidate-notes-panel").then((module) => module.CandidateNotesPanel),
+  () =>
+    import("../_components/candidate-notes-panel").then((module) => module.CandidateNotesPanel),
   {
-    loading: () => <p role="status" aria-live="polite" className="text-sm text-zinc-500 dark:text-zinc-400">Preparando las notas internas…</p>,
+    loading: () => (
+      <p role="status" aria-live="polite" className="mt-3 text-sm text-muted">
+        Preparando las notas internas…
+      </p>
+    ),
   }
 );
 
@@ -39,8 +66,6 @@ function toSafeHttpUrl(rawUrl: string | null | undefined): string | null {
 function formatDate(date: Date): string {
   return date.toLocaleDateString("es-ES", { year: "numeric", month: "long", day: "numeric" });
 }
-
-// ─── Carga de datos ─────────────────────────────────────────────────
 
 interface LoadedData {
   id: string;
@@ -59,11 +84,6 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
   const [showNotes, setShowNotes] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // `loaded === null` es la primera carga; `loaded.id !== id` cubre la
-  // navegación entre fichas sin desmontar el componente (misma ruta dinámica).
-  // `reloadToken` cambia al pulsar "Reintentar" tras un error: forzamos la
-  // recarga limpiando `loaded` en el propio efecto, y comparamos con el token
-  // para no mostrar datos obsoletos mientras llega la respuesta nueva.
   const [loadedToken, setLoadedToken] = useState<number | null>(null);
   const loading = loaded === null || loaded.id !== id || loadedToken !== reloadToken;
 
@@ -76,12 +96,7 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
         if (candidate === null) {
           setLoaded({ id, outcome: "not-found", candidate: null, errorMessage: null });
         } else {
-          setLoaded({
-            id,
-            outcome: "found",
-            candidate,
-            errorMessage: null,
-          });
+          setLoaded({ id, outcome: "found", candidate, errorMessage: null });
         }
         setLoadedToken(reloadToken);
       })
@@ -102,9 +117,6 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
     };
   }, [id, reloadToken]);
 
-  // ─── Acciones ───────────────────────────────────────────────────
-
-  /** Persiste el nuevo estado vía PATCH y sincroniza la UI con la respuesta del servidor. */
   async function handleStatusChange(event: ChangeEvent<HTMLSelectElement>) {
     const nextStatus = event.target.value as CandidateStatus;
     setSavingField("status");
@@ -112,15 +124,18 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
 
     try {
       const updated = await updateCandidateStatusStage(id, { status: nextStatus });
-      setLoaded((prev) => (prev && prev.outcome === "found" ? { ...prev, candidate: updated } : prev));
+      setLoaded((prev) =>
+        prev && prev.outcome === "found" ? { ...prev, candidate: updated } : prev
+      );
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "No se pudo actualizar el estado del candidato");
+      setActionError(
+        err instanceof Error ? err.message : "No se pudo actualizar el estado del candidato"
+      );
     } finally {
       setSavingField(null);
     }
   }
 
-  /** Persiste la nueva etapa vía PATCH y sincroniza la UI con la respuesta del servidor. */
   async function handleStageChange(event: ChangeEvent<HTMLSelectElement>) {
     const nextStage = event.target.value as CandidateStage;
     setSavingField("stage");
@@ -128,85 +143,113 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
 
     try {
       const updated = await updateCandidateStatusStage(id, { stage: nextStage });
-      setLoaded((prev) => (prev && prev.outcome === "found" ? { ...prev, candidate: updated } : prev));
+      setLoaded((prev) =>
+        prev && prev.outcome === "found" ? { ...prev, candidate: updated } : prev
+      );
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "No se pudo actualizar la etapa del candidato");
+      setActionError(
+        err instanceof Error ? err.message : "No se pudo actualizar la etapa del candidato"
+      );
     } finally {
       setSavingField(null);
     }
   }
 
-  // ─── Render ──────────────────────────────────────────────────────
-
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <link rel="preload" as="fetch" href={resources.candidate} crossOrigin="anonymous" />
       <link rel="preload" as="fetch" href={resources.notes} crossOrigin="anonymous" />
-      <div className="flex items-center justify-between">
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex w-fit items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+          className="inline-flex w-fit items-center gap-1 rounded-sm font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           ← Volver al listado
         </Link>
 
-        {!loading && loaded.outcome === "found" && (
-          <Link
-            href={`/candidates/${id}/edit`}
-            className="inline-flex w-fit items-center justify-center rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-          >
+        {!loading && loaded.outcome === "found" ? (
+          <Link href={`/candidates/${id}/edit`} className={buttonStyles("secondary", "sm")}>
             Editar candidato
           </Link>
-        )}
+        ) : null}
       </div>
 
-      {loading && <p className="text-sm text-zinc-500 dark:text-zinc-400">Cargando...</p>}
+      {loading ? (
+        <Card padding="lg" className="space-y-4">
+          <span className="sr-only">Cargando…</span>
+          <Skeleton className="h-7 w-2/5" />
+          <Skeleton className="h-4 w-1/4" />
+          <div className="grid grid-cols-1 gap-4 border-t border-line pt-4 sm:grid-cols-2">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </Card>
+      ) : null}
 
-      {!loading && loaded.outcome === "error" && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-        >
-          <p>{loaded.errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => setReloadToken((token) => token + 1)}
-            className="w-fit rounded-md px-3 py-1 font-medium ring-1 ring-red-300 ring-inset hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 dark:ring-red-800 dark:hover:bg-red-900"
-          >
-            Reintentar
-          </button>
-        </div>
-      )}
+      {!loading && loaded.outcome === "error" ? (
+        <ErrorState
+          title="No se pudo cargar la ficha"
+          message={loaded.errorMessage ?? "Error inesperado al consultar el candidato."}
+          onRetry={() => setReloadToken((token) => token + 1)}
+        />
+      ) : null}
 
-      {!loading && loaded.outcome === "not-found" && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">No se encontró el candidato.</p>
-      )}
+      {!loading && loaded.outcome === "not-found" ? (
+        <EmptyState
+          kicker="404 · Expediente"
+          title="No se encontró el candidato."
+          description="El expediente solicitado no existe o ha sido retirado del pipeline."
+          action={
+            <Link href="/" className={buttonStyles("secondary", "sm")}>
+              Volver al pipeline
+            </Link>
+          }
+        />
+      ) : null}
 
-      {!loading && loaded.outcome === "found" && loaded.candidate && (
+      {!loading && loaded.outcome === "found" && loaded.candidate ? (
         <>
-          <section className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-            <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
-              {loaded.candidate.name}
-            </h1>
-            <p className="mt-1 text-zinc-600 dark:text-zinc-400">{loaded.candidate.position}</p>
+          <Card padding="lg">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
+              <div className="space-y-1">
+                <SectionKicker index="EXP.">Expediente de candidatura</SectionKicker>
+                <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+                  {loaded.candidate.name}
+                </h1>
+                <p className="text-sm text-muted">{loaded.candidate.position}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Badge tone={STATUS_TONES[loaded.candidate.status]}>
+                  {statusLabels[loaded.candidate.status]}
+                </Badge>
+                <Badge tone="neutral" mono>
+                  {stageLabels[loaded.candidate.stage]}
+                </Badge>
+              </div>
+            </div>
 
-            <dl className="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+            <dl className="mt-6 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <dt className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   Email
                 </dt>
-                <dd className="mt-1 text-sm text-zinc-900 dark:text-zinc-50">{loaded.candidate.email}</dd>
+                <dd className="mt-1 text-sm text-ink">{loaded.candidate.email}</dd>
               </div>
 
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <dt className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   Teléfono
                 </dt>
-                <dd className="mt-1 text-sm text-zinc-900 dark:text-zinc-50">{loaded.candidate.phone}</dd>
+                <dd className="mt-1 font-mono text-sm text-ink tabular-nums">
+                  {loaded.candidate.phone}
+                </dd>
               </div>
 
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <dt className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   LinkedIn
                 </dt>
                 <dd className="mt-1 text-sm">
@@ -215,18 +258,18 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
                       href={toSafeHttpUrl(loaded.candidate.linkedinUrl)!}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="font-medium text-accent underline underline-offset-4 hover:text-accent-strong"
                     >
                       Ver perfil
                     </a>
                   ) : (
-                    <span className="text-zinc-500 dark:text-zinc-400">No disponible</span>
+                    <span className="text-muted">No disponible</span>
                   )}
                 </dd>
               </div>
 
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <dt className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   CV
                 </dt>
                 <dd className="mt-1 text-sm">
@@ -235,48 +278,44 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
                       href={toSafeHttpUrl(loaded.candidate.resumeUrl)!}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="font-medium text-accent underline underline-offset-4 hover:text-accent-strong"
                     >
                       Ver CV
                     </a>
                   ) : (
-                    <span className="text-zinc-500 dark:text-zinc-400">No disponible</span>
+                    <span className="text-muted">No disponible</span>
                   )}
                 </dd>
               </div>
 
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <dt className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   Años de experiencia
                 </dt>
-                <dd className="mt-1 text-sm text-zinc-900 dark:text-zinc-50">
+                <dd className="mt-1 font-mono text-sm font-medium text-ink tabular-nums">
                   {loaded.candidate.yearsOfExperience}
                 </dd>
               </div>
 
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <dt className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   Fecha de aplicación
                 </dt>
-                <dd className="mt-1 text-sm text-zinc-900 dark:text-zinc-50">
+                <dd className="mt-1 font-mono text-sm text-ink tabular-nums">
                   {formatDate(loaded.candidate.createdAt)}
                 </dd>
               </div>
             </dl>
-          </section>
+          </Card>
 
-          <section className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              Controles rápidos
-            </h2>
+          <Card padding="md" className="space-y-4">
+            <SectionKicker>Controles rápidos</SectionKicker>
 
-            {actionError && (
-              <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-                {actionError}
-              </p>
-            )}
+            {actionError ? (
+              <ErrorState title="No se pudo guardar el cambio" message={actionError} />
+            ) : null}
 
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <CandidateSelect
                 label={<>Estado {savingField === "status" && "(guardando...)"}</>}
                 options={STATUS_OPTIONS}
@@ -295,7 +334,7 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
                 disabled={savingField !== null}
               />
             </div>
-          </section>
+          </Card>
 
           <div>
             <button
@@ -303,14 +342,14 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
               aria-expanded={showNotes}
               aria-controls="candidate-notes-panel"
               onClick={() => setShowNotes((shown) => !shown)}
-              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              className={buttonStyles("secondary", "md")}
             >
               {showNotes ? "Ocultar notas internas" : "Ver notas internas"}
             </button>
-            {showNotes && <LazyCandidateNotesPanel candidateId={id} />}
+            {showNotes ? <LazyCandidateNotesPanel candidateId={id} /> : null}
           </div>
         </>
-      )}
+      ) : null}
     </main>
   );
 }
@@ -318,7 +357,14 @@ function CandidateDetailContent({ params }: { params: Promise<{ id: string }> })
 export default function CandidateDetailPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense
-      fallback={<p className="mx-auto max-w-3xl px-6 py-10 text-sm text-zinc-500">Cargando...</p>}
+      fallback={
+        <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+          <Card padding="lg" className="space-y-4">
+            <Skeleton className="h-7 w-2/5" />
+            <Skeleton className="h-24 w-full" />
+          </Card>
+        </div>
+      }
     >
       <CandidateDetailContent params={params} />
     </Suspense>

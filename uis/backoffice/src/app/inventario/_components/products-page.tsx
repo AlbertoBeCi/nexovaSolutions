@@ -12,7 +12,20 @@ import {
   type InventoryAsset,
   type InventoryOffice,
 } from "../../../types/inventory";
-import { INVENTORY_ERROR_CLASS, INVENTORY_SECONDARY_BUTTON_CLASS } from "./inventory-fields";
+import {
+  Badge,
+  buttonStyles,
+  Card,
+  EmptyState,
+  ErrorState,
+  FIELD_BASE_CLASS,
+  LABEL_BASE_CLASS,
+  ResponsiveTable,
+  SectionKicker,
+  TABLE_CELL_CLASS,
+  TABLE_HEAD_CELL_CLASS,
+  TableSkeleton,
+} from "../../_components/ui";
 import { StockIndicator } from "./stock-indicator";
 import { track } from "../../../services/telemetry";
 import { uuid } from "../../../services/telemetry-context";
@@ -46,7 +59,14 @@ function ProductsView() {
           if (lastOffice.current !== office) {
             const changed = lastOffice.current !== null;
             lastOffice.current = office;
-            if (office || changed) track("filter_applied", { route_template: "/backoffice/inventory/products", filter_keys: office ? ["office"] : [], result_count: data.length, filter_id: uuid() });
+            if (office || changed) {
+              track("filter_applied", {
+                route_template: "/backoffice/inventory/products",
+                filter_keys: office ? ["office"] : [],
+                result_count: data.length,
+                filter_id: uuid(),
+              });
+            }
           }
         }
       })
@@ -74,93 +94,157 @@ function ProductsView() {
 
   return (
     <main className="flex flex-col gap-6 pb-8">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">Inventario</h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Consulta las existencias actuales y registra los movimientos de productos.
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <SectionKicker index="04">Operativa · Stock derivado por órdenes</SectionKicker>
+          <p className="text-sm text-muted">
+            Las existencias se calculan a partir de entradas menos salidas trazables. No se editan
+            directamente.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link className={INVENTORY_SECONDARY_BUTTON_CLASS} href="/backoffice/inventory/orders/inbound">
+          <Link className={buttonStyles("primary", "sm")} href="/backoffice/inventory/orders/inbound">
             Registrar entrada
           </Link>
-          <Link className={INVENTORY_SECONDARY_BUTTON_CLASS} href="/backoffice/inventory/orders/outbound">
+          <Link className={buttonStyles("secondary", "sm")} href="/backoffice/inventory/orders/outbound">
             Registrar salida
           </Link>
-          <Link className={INVENTORY_SECONDARY_BUTTON_CLASS} href="/backoffice/inventory/orders">
+          <Link className={buttonStyles("secondary", "sm")} href="/backoffice/inventory/orders">
             Ver historial
           </Link>
         </div>
-      </header>
-
-      <div className="flex flex-col gap-2 sm:max-w-xs">
-        <label htmlFor="inventory-office-filter" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          Oficina
-        </label>
-        <select
-          id="inventory-office-filter"
-          value={office}
-          onChange={(event) => setOffice(event.target.value)}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-        >
-          <option value="">Todas las oficinas</option>
-          {INVENTORY_OFFICES.map((value) => (
-            <option key={value} value={value}>{INVENTORY_OFFICE_LABELS[value]}</option>
-          ))}
-        </select>
       </div>
 
-      {loading && <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">Cargando productos…</p>}
-      {error && (
-        <div className={INVENTORY_ERROR_CLASS}>
-          <p role="alert">{error}</p>
-          <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="mt-2 font-medium underline">
-            Reintentar
-          </button>
+      <Card padding="sm" className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="w-full sm:max-w-xs">
+          <label htmlFor="inventory-office-filter" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+            Oficina
+          </label>
+          <select
+            id="inventory-office-filter"
+            value={office}
+            onChange={(event) => setOffice(event.target.value)}
+            className={`cursor-pointer ${FIELD_BASE_CLASS}`}
+          >
+            <option value="">Todas las oficinas</option>
+            {INVENTORY_OFFICES.map((value) => (
+              <option key={value} value={value}>
+                {INVENTORY_OFFICE_LABELS[value]}
+              </option>
+            ))}
+          </select>
         </div>
-      )}
-      {!loading && !error && products.length === 0 && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">No hay productos para la oficina seleccionada.</p>
-      )}
-      {!loading && !error && products.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-          <table className="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-            <thead className="bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-              <tr>
-                <th scope="col" className="px-4 py-3">Producto</th>
-                <th scope="col" className="px-4 py-3">Categoría</th>
-                <th scope="col" className="px-4 py-3">Oficina</th>
-                <th scope="col" className="px-4 py-3">Stock actual</th>
-                <th scope="col" className="px-4 py-3 text-right">Acciones</th>
+        {!loading && !error ? (
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted tabular-nums">
+            {products.length} {products.length === 1 ? "producto" : "productos"} · Valencia EUR / Miami USD
+          </p>
+        ) : null}
+      </Card>
+
+      {loading ? <TableSkeleton rows={5} columns={5} label="Cargando productos…" /> : null}
+
+      {error ? (
+        <ErrorState
+          title="No se pudo cargar el inventario"
+          message={error}
+          onRetry={() => setReloadToken((value) => value + 1)}
+        />
+      ) : null}
+
+      {!loading && !error && products.length === 0 ? (
+        <EmptyState
+          kicker="Sin resultados"
+          title="No hay productos para la oficina seleccionada."
+          description="Cambia el filtro de oficina o registra nuevos movimientos cuando el catálogo esté disponible."
+          action={
+            office ? (
+              <button
+                type="button"
+                onClick={() => setOffice("")}
+                className={buttonStyles("secondary", "sm")}
+              >
+                Ver todas las oficinas
+              </button>
+            ) : undefined
+          }
+        />
+      ) : null}
+
+      {!loading && !error && products.length > 0 ? (
+        <ResponsiveTable
+          captionId="inventory-products-caption"
+          caption="Catálogo de inventario y existencias actuales"
+        >
+          <thead>
+            <tr>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Producto
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Categoría
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Oficina
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Stock actual
+              </th>
+              <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>
+                Acciones
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.map((product) => (
+              <tr key={product.id} className="transition-colors duration-150 hover:bg-bg-alt/40">
+                <th scope="row" className={TABLE_CELL_CLASS}>
+                  <span className="block font-semibold text-ink">{product.name}</span>
+                  <span className="font-mono text-[11px] text-muted tabular-nums">
+                    SKU: {product.sku}
+                  </span>
+                </th>
+                <td data-label="Categoría" className={`${TABLE_CELL_CLASS} text-muted`}>
+                  {INVENTORY_CATEGORY_LABELS[product.category]}
+                </td>
+                <td data-label="Oficina" className={TABLE_CELL_CLASS}>
+                  <Badge tone="neutral" mono>
+                    {INVENTORY_OFFICE_LABELS[product.office]}
+                  </Badge>
+                </td>
+                <td data-label="Stock" className={TABLE_CELL_CLASS}>
+                  <StockIndicator stock={product.currentStock} />
+                </td>
+                <td data-label="Acciones" className={`${TABLE_CELL_CLASS} text-right`}>
+                  <div className="flex justify-end gap-3 whitespace-nowrap">
+                    <Link
+                      className="rounded-sm font-medium text-accent underline-offset-4 hover:text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      href={`/backoffice/inventory/orders/inbound?producto=${product.id}`}
+                    >
+                      Entrada
+                    </Link>
+                    <Link
+                      className="rounded-sm font-medium text-accent underline-offset-4 hover:text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      href={`/backoffice/inventory/orders/outbound?producto=${product.id}`}
+                    >
+                      Salida
+                    </Link>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 bg-white dark:divide-zinc-800 dark:bg-zinc-950">
-              {products.map((product) => (
-                <tr key={product.id}>
-                  <td className="px-4 py-3">
-                    <span className="block font-medium text-zinc-900 dark:text-zinc-50">{product.name}</span>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">SKU: {product.sku}</span>
-                  </td>
-                  <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">{INVENTORY_CATEGORY_LABELS[product.category]}</td>
-                  <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">{INVENTORY_OFFICE_LABELS[product.office]}</td>
-                  <td className="px-4 py-3"><StockIndicator stock={product.currentStock} /></td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-2">
-                      <Link className="font-medium text-blue-700 hover:underline dark:text-blue-400" href={`/backoffice/inventory/orders/inbound?producto=${product.id}`}>Entrada</Link>
-                      <Link className="font-medium text-blue-700 hover:underline dark:text-blue-400" href={`/backoffice/inventory/orders/outbound?producto=${product.id}`}>Salida</Link>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </ResponsiveTable>
+      ) : null}
     </main>
   );
 }
 
 export default function InventoryProductsPage() {
-  return <Suspense fallback={<p role="status" className="text-sm text-zinc-500">Cargando inventario…</p>}><ProductsView /></Suspense>;
+  return (
+    <Suspense
+      fallback={<TableSkeleton rows={5} columns={5} label="Cargando inventario…" />}
+    >
+      <ProductsView />
+    </Suspense>
+  );
 }

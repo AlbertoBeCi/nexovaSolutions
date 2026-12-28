@@ -10,6 +10,7 @@ import { getCurrentUser } from "../../lib/auth-api";
 import { clearToken } from "../../lib/auth-storage";
 import { markTelemetryAuthReady } from "../../services/telemetry-context";
 import type { User } from "../../types/auth";
+import { Card, ErrorState, Skeleton } from "./ui";
 
 type AuthResult =
   | { status: "ready"; user: User }
@@ -59,25 +60,26 @@ export function RequireAuth({
 
   if (!authResult) {
     return (
-      <main className="flex min-h-[50vh] items-center justify-center px-4 py-10">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Comprobando sesión…</p>
+      <main className="mx-auto flex min-h-[50vh] w-full max-w-4xl flex-col justify-center px-4 py-10 sm:px-6">
+        <Card padding="lg" className="space-y-3">
+          <p role="status" className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">
+            Comprobando sesión…
+          </p>
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-4 w-2/3" />
+        </Card>
       </main>
     );
   }
 
   if (authResult.status === "error") {
     return (
-      <main className="mx-auto flex min-h-[50vh] w-full max-w-2xl flex-col items-start justify-center gap-4 px-6 py-10">
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-          {authResult.message}
-        </p>
-        <button
-          type="button"
-          onClick={() => setRetryKey((value) => value + 1)}
-          className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-        >
-          Reintentar
-        </button>
+      <main className="mx-auto flex min-h-[50vh] w-full max-w-2xl flex-col justify-center px-4 py-10 sm:px-6">
+        <ErrorState
+          title="No se pudo verificar la sesión"
+          message={authResult.message}
+          onRetry={() => setRetryKey((value) => value + 1)}
+        />
       </main>
     );
   }

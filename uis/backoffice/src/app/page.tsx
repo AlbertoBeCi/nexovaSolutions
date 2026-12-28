@@ -1,8 +1,8 @@
 /**
  * NEXOVA SOLUTIONS - app/page.tsx
- * Listado de candidatos con búsqueda y filtros de estado/etapa. Los filtros
- * viven en la URL (searchParams), así que la página es enlazable y el botón
- * atrás del navegador funciona como cabría esperar.
+ * Listado editorial de candidatos (Pipeline de talento) con filtros en URL,
+ * badges semánticos cálidos, estados completos (skeleton, vacío, error con Reintentar)
+ * y tabla adaptable que se apila bajo 600 px.
  */
 
 "use client";
@@ -12,7 +12,21 @@ import type { ChangeEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getCandidates } from "../services/api";
-import { CandidateSelect, STATUS_OPTIONS, STAGE_OPTIONS } from "./candidates/_components/candidate-select";
+import {
+  Badge,
+  buttonStyles,
+  Card,
+  EmptyState,
+  ErrorState,
+  FIELD_BASE_CLASS,
+  ResponsiveTable,
+  SectionKicker,
+  TABLE_CELL_CLASS,
+  TABLE_HEAD_CELL_CLASS,
+  TableSkeleton,
+  type BadgeTone,
+} from "./_components/ui";
+import { CandidateSelect, STAGE_OPTIONS, STATUS_OPTIONS } from "./candidates/_components/candidate-select";
 import {
   Candidate,
   CandidateStage,
@@ -22,6 +36,13 @@ import {
 } from "../types/candidate";
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+const STATUS_TONES: Record<CandidateStatus, BadgeTone> = {
+  received: "info",
+  in_progress: "warning",
+  selected: "success",
+  discarded: "danger",
+};
 
 function isCandidateStatus(value: string): value is CandidateStatus {
   return value in statusLabels;
@@ -49,10 +70,6 @@ function CandidatesPageContent() {
   const status = urlStatus && isCandidateStatus(urlStatus) ? urlStatus : "";
   const stage = urlStage && isCandidateStage(urlStage) ? urlStage : "";
 
-  // requestKey identifica la combinación de filtros vigente en la URL (más
-  // reloadToken, que cambia al pulsar "Reintentar"). Comparándola con la key
-  // guardada en queryResult derivamos `loading` sin un useState aparte: si
-  // aún no coinciden, la respuesta en vuelo pertenece a un filtro anterior.
   const [reloadToken, setReloadToken] = useState(0);
   const requestKey = JSON.stringify({ search: urlSearch, status, stage, reloadToken });
 
@@ -62,6 +79,7 @@ function CandidatesPageContent() {
   const loading = queryResult === null || queryResult.key !== requestKey;
   const candidates = !loading && queryResult.status === "success" ? queryResult.candidates : [];
   const error = !loading && queryResult.status === "error" ? queryResult.errorMessage : null;
+  const hasFilters = Boolean(urlSearch || status || stage);
 
   const updateFilters = useCallback(
     (nextSearch: string, nextStatus: string, nextStage: string) => {
@@ -76,8 +94,6 @@ function CandidatesPageContent() {
     [pathname, router]
   );
 
-  // Debounce: solo escribe el término de búsqueda a la URL (y por tanto dispara
-  // el fetch) SEARCH_DEBOUNCE_MS después de que el usuario deja de teclear.
   useEffect(() => {
     if (searchInput === urlSearch) return;
 
@@ -107,7 +123,8 @@ function CandidatesPageContent() {
             key: requestKey,
             status: "error",
             candidates: [],
-            errorMessage: err instanceof Error ? err.message : "No se pudo cargar la lista de candidatos",
+            errorMessage:
+              err instanceof Error ? err.message : "No se pudo cargar la lista de candidatos",
           });
         }
       });
@@ -125,30 +142,39 @@ function CandidatesPageContent() {
     updateFilters(searchInput, status, event.target.value);
   }
 
-  return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
-          Pipeline de talento
-        </h1>
-        <Link
-          href="/candidates/new"
-          className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          Registrar candidato
-        </Link>
-      </header>
+  function clearFilters() {
+    setSearchInput("");
+    updateFilters("", "", "");
+  }
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <SectionKicker index="01">Operativa · Seguimiento de selección</SectionKicker>
+          <p className="text-sm text-muted">
+            Filtra candidaturas activas por texto, estado o etapa del proceso.
+          </p>
+        </div>
+        {!loading && !error ? (
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted tabular-nums">
+            {candidates.length} {candidates.length === 1 ? "candidato" : "candidatos"}
+          </p>
+        ) : null}
+      </div>
+
+      <Card padding="sm" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label htmlFor="candidate-search" className="sr-only">Buscar por nombre o correo</label>
+          <label htmlFor="candidate-search" className="sr-only">
+            Buscar por nombre o correo
+          </label>
           <input
-          id="candidate-search"
-          type="text"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="Buscar por nombre o correo..."
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            id="candidate-search"
+            type="text"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Buscar por nombre o correo…"
+            className={FIELD_BASE_CLASS}
           />
         </div>
 
@@ -171,73 +197,102 @@ function CandidatesPageContent() {
           value={stage}
           onChange={handleStageChange}
         />
-      </section>
+      </Card>
 
-      {loading && <p className="text-sm text-zinc-500 dark:text-zinc-400">Cargando...</p>}
+      {loading ? <TableSkeleton rows={6} columns={5} label="Cargando candidatos…" /> : null}
 
-      {!loading && error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+      {!loading && error ? (
+        <ErrorState
+          title="No se pudo cargar el pipeline"
+          message={error}
+          onRetry={() => setReloadToken((token) => token + 1)}
+        />
+      ) : null}
+
+      {!loading && !error && candidates.length === 0 ? (
+        <EmptyState
+          kicker={hasFilters ? "Sin coincidencias" : "Pipeline vacío"}
+          title="No se encontraron candidatos."
+          description={
+            hasFilters
+              ? "Prueba a limpiar los filtros o cambiar el término de búsqueda."
+              : "Registra el primer perfil para iniciar el seguimiento en el pipeline."
+          }
+          action={
+            hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className={buttonStyles("secondary", "sm")}
+              >
+                Limpiar filtros
+              </button>
+            ) : (
+              <Link href="/candidates/new" className={buttonStyles("primary", "sm")}>
+                Registrar candidato
+              </Link>
+            )
+          }
+        />
+      ) : null}
+
+      {!loading && !error && candidates.length > 0 ? (
+        <ResponsiveTable
+          captionId="pipeline-table-caption"
+          caption="Listado de candidatos en el pipeline de selección"
         >
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => setReloadToken((token) => token + 1)}
-            className="w-fit rounded-md px-3 py-1 font-medium ring-1 ring-red-300 ring-inset hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 dark:ring-red-800 dark:hover:bg-red-900"
-          >
-            Reintentar
-          </button>
-        </div>
-      )}
-
-      {!loading && !error && candidates.length === 0 && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">No se encontraron candidatos.</p>
-      )}
-
-      {!loading && !error && candidates.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-          <table className="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-            <thead className="bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-              <tr>
-                <th className="px-4 py-3">Nombre</th>
-                <th className="px-4 py-3">Puesto</th>
-                <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Etapa</th>
-                <th className="px-4 py-3 text-right">Ficha</th>
+          <thead>
+            <tr>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Nombre
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Puesto
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Estado
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Etapa
+              </th>
+              <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>
+                Ficha
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {candidates.map((candidate) => (
+              <tr
+                key={candidate.id}
+                className="transition-colors duration-150 hover:bg-bg-alt/40"
+              >
+                <th scope="row" className={`${TABLE_CELL_CLASS} font-semibold text-ink`}>
+                  {candidate.name}
+                </th>
+                <td data-label="Puesto" className={`${TABLE_CELL_CLASS} text-muted`}>
+                  {candidate.position}
+                </td>
+                <td data-label="Estado" className={TABLE_CELL_CLASS}>
+                  <Badge tone={STATUS_TONES[candidate.status]}>
+                    {statusLabels[candidate.status]}
+                  </Badge>
+                </td>
+                <td data-label="Etapa" className={`${TABLE_CELL_CLASS} text-muted`}>
+                  {stageLabels[candidate.stage]}
+                </td>
+                <td data-label="Ficha" className={`${TABLE_CELL_CLASS} text-right whitespace-nowrap`}>
+                  <Link
+                    href={`/candidates/${candidate.id}`}
+                    className="rounded-sm font-medium text-accent underline-offset-4 transition-colors duration-150 hover:text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    Ver ficha →
+                  </Link>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 bg-white dark:divide-zinc-800 dark:bg-zinc-950">
-              {candidates.map((candidate) => (
-                <tr key={candidate.id}>
-                  <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-50">
-                    {candidate.name}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">
-                    {candidate.position}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                      {statusLabels[candidate.status]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">
-                    {stageLabels[candidate.stage]}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link
-                      href={`/candidates/${candidate.id}`}
-                      className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-                    >
-                      Ver ficha
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </ResponsiveTable>
+      ) : null}
     </main>
   );
 }
@@ -245,7 +300,11 @@ function CandidatesPageContent() {
 export default function CandidatesPage() {
   return (
     <Suspense
-      fallback={<p className="mx-auto max-w-5xl px-6 py-10 text-sm text-zinc-500">Cargando...</p>}
+      fallback={
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+          <TableSkeleton rows={6} columns={5} label="Cargando candidatos…" />
+        </div>
+      }
     >
       <CandidatesPageContent />
     </Suspense>

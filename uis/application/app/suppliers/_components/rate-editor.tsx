@@ -7,6 +7,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Badge, Button, FIELD_BASE_CLASS } from "@/app/_components/ui";
 import { formatMonthlyRate, type Supplier } from "@/types/supplier";
 
 export function RateEditor({
@@ -52,14 +53,19 @@ export function RateEditor({
   if (!editing) {
     return (
       <div className="flex flex-col items-start gap-1">
-        <span className="font-medium whitespace-nowrap text-zinc-900 tabular-nums dark:text-zinc-50">
-          {formatMonthlyRate(supplier.monthlyRate, supplier.currency)}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono text-sm font-medium whitespace-nowrap text-ink tabular-nums">
+            {formatMonthlyRate(supplier.monthlyRate, supplier.currency)}
+          </span>
+          <Badge tone="neutral" mono>
+            {supplier.currency}
+          </Badge>
+        </div>
         <button
           type="button"
           onClick={startEditing}
           disabled={disabled}
-          className="text-xs font-medium text-zinc-600 underline underline-offset-4 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-400 dark:hover:text-zinc-50 dark:focus-visible:outline-zinc-50"
+          className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-55"
         >
           Editar tarifa
         </button>
@@ -81,29 +87,28 @@ export function RateEditor({
           aria-label={`Nueva tarifa mensual de ${supplier.name} en ${supplier.currency}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          className="w-24 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-900 tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus-visible:outline-zinc-50"
+          className={`${FIELD_BASE_CLASS} w-28 px-2 py-1 font-mono tabular-nums`}
         />
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">{supplier.currency}</span>
+        <Badge tone="neutral" mono>
+          {supplier.currency}
+        </Badge>
       </div>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300 dark:focus-visible:outline-zinc-50"
-        >
+      <div className="flex gap-1.5">
+        <Button type="submit" variant="primary" size="sm" disabled={saving}>
           {saving ? "Guardando..." : "Guardar"}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => setEditing(false)}
           disabled={saving}
-          className="rounded-md px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:focus-visible:outline-zinc-50"
         >
           Cancelar
-        </button>
+        </Button>
       </div>
       {error && (
-        <p id={errorId} role="alert" className="text-xs text-red-700 dark:text-red-300">
+        <p id={errorId} role="alert" className="text-xs text-status-err-ink">
           {error}
         </p>
       )}

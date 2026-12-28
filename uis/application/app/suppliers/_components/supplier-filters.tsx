@@ -6,6 +6,7 @@
 
 "use client";
 
+import { Card, FIELD_BASE_CLASS, LABEL_BASE_CLASS, buttonStyles } from "@/app/_components/ui";
 import {
   CATEGORY_LABELS,
   COUNTRY_LABELS,
@@ -15,9 +16,6 @@ import {
   isSupplierCountry,
   type SupplierFilters,
 } from "@/types/supplier";
-
-const SELECT_CLASS =
-  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus-visible:outline-zinc-50";
 
 export function SupplierFiltersBar({
   filters,
@@ -29,8 +27,8 @@ export function SupplierFiltersBar({
   const hasFilters = filters.country !== null || filters.category !== null;
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-      <label className="flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+    <Card padding="sm" className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <label className={`${LABEL_BASE_CLASS} sm:min-w-44`}>
         País
         <select
           value={filters.country ?? ""}
@@ -38,7 +36,7 @@ export function SupplierFiltersBar({
             const value = event.target.value;
             onChange({ ...filters, country: isSupplierCountry(value) ? value : null });
           }}
-          className={SELECT_CLASS}
+          className={FIELD_BASE_CLASS}
         >
           <option value="">Todos los países</option>
           {SUPPLIER_COUNTRIES.map((country) => (
@@ -49,7 +47,7 @@ export function SupplierFiltersBar({
         </select>
       </label>
 
-      <label className="flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+      <label className={`${LABEL_BASE_CLASS} sm:min-w-52`}>
         Categoría
         <select
           value={filters.category ?? ""}
@@ -57,7 +55,7 @@ export function SupplierFiltersBar({
             const value = event.target.value;
             onChange({ ...filters, category: isSupplierCategory(value) ? value : null });
           }}
-          className={SELECT_CLASS}
+          className={FIELD_BASE_CLASS}
         >
           <option value="">Todas las categorías</option>
           {SUPPLIER_CATEGORIES.map((category) => (
@@ -72,11 +70,11 @@ export function SupplierFiltersBar({
         <button
           type="button"
           onClick={() => onChange({ country: null, category: null })}
-          className="w-fit rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 underline-offset-4 hover:text-zinc-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50 dark:focus-visible:outline-zinc-50"
+          className={buttonStyles("ghost", "sm", "w-fit self-start sm:self-end")}
         >
           Limpiar filtros
         </button>
       )}
-    </div>
+    </Card>
   );
 }

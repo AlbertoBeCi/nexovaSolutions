@@ -3,13 +3,18 @@
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 
-import { createOutboundOrder, getInventoryProduct, inventoryErrorStatus } from "../../../services/inventory-api";
 import {
-  INVENTORY_EXIT_TYPE_LABELS,
+  createOutboundOrder,
+  getInventoryProduct,
+  inventoryErrorStatus,
+} from "../../../services/inventory-api";
+import {
   INVENTORY_EXIT_TYPES,
+  INVENTORY_EXIT_TYPE_LABELS,
   type InventoryExitType,
   type InventoryOffice,
 } from "../../../types/inventory";
+import { Card, ErrorState, SectionKicker, Skeleton, SuccessBanner } from "../../_components/ui";
 import { useInventoryProducts } from "../_hooks/use-inventory-products";
 import { useProductStock } from "../_hooks/use-product-stock";
 import { useInventoryTelemetry } from "../_hooks/use-inventory-telemetry";
@@ -18,16 +23,19 @@ import { getOutboundStockWarning } from "../_lib/outbound-stock-warning";
 import { StockIndicator } from "./stock-indicator";
 import {
   INVENTORY_BUTTON_CLASS,
-  INVENTORY_ERROR_CLASS,
   INVENTORY_FIELD_CLASS,
   INVENTORY_LABEL_CLASS,
-  INVENTORY_SUCCESS_CLASS,
   OfficeSelect,
   ProductSelect,
 } from "./inventory-fields";
 
 export function OutboundOrderForm({ initialProductId }: { initialProductId: string }) {
-  const { loading: productsLoading, products, error: productsError, retry: retryProducts } = useInventoryProducts();
+  const {
+    loading: productsLoading,
+    products,
+    error: productsError,
+    retry: retryProducts,
+  } = useInventoryProducts();
   const [selectedId, setSelectedId] = useState(initialProductId);
   const [officeOverride, setOfficeOverride] = useState<InventoryOffice | null>(null);
   const [quantity, setQuantity] = useState("");
@@ -45,14 +53,22 @@ export function OutboundOrderForm({ initialProductId }: { initialProductId: stri
   );
   const office = officeOverride ?? product?.office ?? "Valencia";
   const telemetry = useInventoryTelemetry("outbound", product?.id ?? null, office);
-  const { loading: stockLoading, product: stockProduct, error: stockError, retry: retryStock } =
-    useProductStock(product?.id ?? null);
-  const stockWarning = stockProduct ? getOutboundStockWarning(quantity, stockProduct.currentStock) : null;
+  const {
+    loading: stockLoading,
+    product: stockProduct,
+    error: stockError,
+    retry: retryStock,
+  } = useProductStock(product?.id ?? null);
+  const stockWarning = stockProduct
+    ? getOutboundStockWarning(quantity, stockProduct.currentStock)
+    : null;
   const exceedsAvailableStock = stockWarning !== null;
   const quantityDescriptionIds = [
     stockWarning ? "outbound-stock-warning" : null,
     quantityError ? "outbound-quantity-error" : null,
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -101,25 +117,30 @@ export function OutboundOrderForm({ initialProductId }: { initialProductId: stri
         return;
       }
 
-      const created = await withTelemetryRequest(telemetry.submitted(), () => createOutboundOrder({
-        assetId: product.id,
-        quantity: amount,
-        exitType,
-        assignedTo: exitType === "allocation" ? assignedTo.trim() : null,
-        office,
-      }));
-      setSuccessMessage(`Salida de ${created.quantity} unidades de «${product.name}» registrada correctamente.`);
+      const created = await withTelemetryRequest(telemetry.submitted(), () =>
+        createOutboundOrder({
+          assetId: product.id,
+          quantity: amount,
+          exitType,
+          assignedTo: exitType === "allocation" ? assignedTo.trim() : null,
+          office,
+        })
+      );
+      setSuccessMessage(
+        `Salida de ${created.quantity} unidades de «${product.name}» registrada correctamente.`
+      );
       telemetry.completed();
       setQuantity("");
       setAssignedTo("");
       retryStock();
     } catch (error) {
       const status = inventoryErrorStatus(error);
-      const message = status === null
-        ? "No se pudo confirmar si la salida se registró. Consulta el historial antes de volver a enviarla."
-        : error instanceof Error
-          ? error.message
-          : "No se pudo registrar la salida.";
+      const message =
+        status === null
+          ? "No se pudo confirmar si la salida se registró. Consulta el historial antes de volver a enviarla."
+          : error instanceof Error
+            ? error.message
+            : "No se pudo registrar la salida.";
       if (status === 400) {
         setQuantityError(message);
         retryStock();
@@ -145,77 +166,219 @@ export function OutboundOrderForm({ initialProductId }: { initialProductId: stri
 
   return (
     <main className="flex flex-col gap-6 pb-8">
-      <header className="border-b border-zinc-200 pb-6 dark:border-zinc-800">
-        <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">Registrar salida</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Registra una asignación o un consumo y comprueba antes las existencias disponibles.</p>
-      </header>
+      <div className="space-y-1">
+        <SectionKicker index="04">Inventario · Nueva orden de salida</SectionKicker>
+        <p className="text-sm text-muted">
+          Registra una asignación o un consumo comprobando antes las existencias en tiempo real.
+        </p>
+      </div>
 
-      {productsLoading && <p role="status" className="text-sm text-zinc-500">Cargando productos…</p>}
-      {productsError && <div className={INVENTORY_ERROR_CLASS}><p role="alert">{productsError}</p><button type="button" onClick={retryProducts} className="mt-2 font-medium underline">Reintentar</button></div>}
-      {!productsLoading && !productsError && products.length === 0 && (
-        <p className="rounded-lg border border-zinc-200 p-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">No hay productos disponibles para registrar una salida.</p>
-      )}
+      {productsLoading ? (
+        <Card padding="lg" className="max-w-2xl space-y-3">
+          <span role="status" className="sr-only">
+            Cargando productos…
+          </span>
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-1/2" />
+          <Skeleton className="h-10 w-full" />
+        </Card>
+      ) : null}
 
-      {!productsLoading && !productsError && products.length > 0 && (
-        <form onChangeCapture={telemetry.interact} onSubmit={handleSubmit} noValidate className="flex max-w-2xl flex-col gap-5 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-          <ProductSelect products={products} value={product ? selectedId : ""} disabled={submitting} onChange={(value) => { setSelectedId(value); setOfficeOverride(null); setErrorMessage(null); setQuantityError(null); setSuccessMessage(null); }} />
+      {productsError ? (
+        <ErrorState
+          title="No se pudieron cargar los productos"
+          message={productsError}
+          onRetry={retryProducts}
+        />
+      ) : null}
 
-          {!product && <p className="text-sm text-zinc-500 dark:text-zinc-400">Selecciona un producto para consultar sus existencias.</p>}
-          {product && stockLoading && <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">Consultando existencias…</p>}
-          {product && stockError && <div className={INVENTORY_ERROR_CLASS}><p role="alert">{stockError}</p><button type="button" onClick={retryStock} className="mt-2 font-medium underline">Actualizar existencias</button></div>}
-          {stockProduct && !stockLoading && !checkingStock && <div role="status" className="flex flex-col items-start gap-2"><span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Stock disponible</span><StockIndicator stock={stockProduct.currentStock} /><button type="button" onClick={retryStock} disabled={submitting} className="text-sm font-medium text-blue-700 underline disabled:opacity-60 dark:text-blue-400">Actualizar existencias</button></div>}
+      {!productsLoading && !productsError && products.length === 0 ? (
+        <Card padding="md" subtle>
+          <p className="text-sm text-muted">
+            No hay productos disponibles para registrar una salida.
+          </p>
+        </Card>
+      ) : null}
 
-          <label className={INVENTORY_LABEL_CLASS}>
-            Cantidad que sale
-            <input
-              id="outbound-quantity"
-              type="number"
-              min="1"
-              step="1"
-              inputMode="numeric"
-              required
-              value={quantity}
-              onChange={(event) => { setQuantity(event.target.value); setErrorMessage(null); setQuantityError(null); }}
-              disabled={submitting || !stockProduct}
-              aria-invalid={Boolean(quantityError || exceedsAvailableStock)}
-              aria-describedby={quantityDescriptionIds || undefined}
-              className={INVENTORY_FIELD_CLASS}
+      {!productsLoading && !productsError && products.length > 0 ? (
+        <Card padding="lg" className="max-w-2xl">
+          <form
+            onChangeCapture={telemetry.interact}
+            onSubmit={handleSubmit}
+            noValidate
+            className="flex flex-col gap-5"
+          >
+            <ProductSelect
+              products={products}
+              value={product ? selectedId : ""}
+              disabled={submitting}
+              onChange={(value) => {
+                setSelectedId(value);
+                setOfficeOverride(null);
+                setErrorMessage(null);
+                setQuantityError(null);
+                setSuccessMessage(null);
+              }}
             />
-            {exceedsAvailableStock && (
-              <span id="outbound-stock-warning" role="alert" className="text-sm font-medium text-red-700 dark:text-red-300">
-                {stockWarning}
-              </span>
-            )}
-            {quantityError && (
-              <span id="outbound-quantity-error" role="alert" className="text-sm font-medium text-red-700 dark:text-red-300">
-                {quantityError}
-              </span>
-            )}
-          </label>
 
-          <label className={INVENTORY_LABEL_CLASS}>
-            Tipo de salida
-            <select value={exitType} onChange={(event) => { setExitType(event.target.value as InventoryExitType); setAssignedTo(""); setErrorMessage(null); }} disabled={submitting} className={INVENTORY_FIELD_CLASS}>
-              {INVENTORY_EXIT_TYPES.map((value) => <option key={value} value={value}>{INVENTORY_EXIT_TYPE_LABELS[value]}</option>)}
-            </select>
-          </label>
+            {!product ? (
+              <p className="text-xs text-muted">
+                Selecciona un producto para consultar sus existencias.
+              </p>
+            ) : null}
 
-          {exitType === "allocation" && (
+            {product && stockLoading ? (
+              <p role="status" className="font-mono text-xs text-muted">
+                Consultando existencias…
+              </p>
+            ) : null}
+
+            {product && stockError ? (
+              <ErrorState
+                title="No se pudieron comprobar las existencias"
+                message={stockError}
+                onRetry={retryStock}
+                retryLabel="Actualizar existencias"
+              />
+            ) : null}
+
+            {stockProduct && !stockLoading && !checkingStock ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-bg-alt/55 px-4 py-3"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted">
+                    Stock disponible
+                  </span>
+                  <StockIndicator stock={stockProduct.currentStock} />
+                </div>
+                <button
+                  type="button"
+                  onClick={retryStock}
+                  disabled={submitting}
+                  className="text-xs font-medium text-accent underline underline-offset-4 hover:text-accent-strong disabled:opacity-60"
+                >
+                  Actualizar existencias
+                </button>
+              </div>
+            ) : null}
+
             <label className={INVENTORY_LABEL_CLASS}>
-              Asignar a
-              <input type="text" maxLength={160} required value={assignedTo} onChange={(event) => { setAssignedTo(event.target.value); setErrorMessage(null); }} disabled={submitting} className={INVENTORY_FIELD_CLASS} />
+              Cantidad que sale
+              <input
+                id="outbound-quantity"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                required
+                value={quantity}
+                onChange={(event) => {
+                  setQuantity(event.target.value);
+                  setErrorMessage(null);
+                  setQuantityError(null);
+                }}
+                disabled={submitting || !stockProduct}
+                aria-invalid={Boolean(quantityError || exceedsAvailableStock)}
+                aria-describedby={quantityDescriptionIds || undefined}
+                className={`${INVENTORY_FIELD_CLASS} font-mono tabular-nums`}
+              />
+              {exceedsAvailableStock ? (
+                <span
+                  id="outbound-stock-warning"
+                  role="alert"
+                  className="font-sans text-xs font-medium normal-case tracking-normal text-status-err-ink"
+                >
+                  {stockWarning}
+                </span>
+              ) : null}
+              {quantityError ? (
+                <span
+                  id="outbound-quantity-error"
+                  role="alert"
+                  className="font-sans text-xs font-medium normal-case tracking-normal text-status-err-ink"
+                >
+                  {quantityError}
+                </span>
+              ) : null}
             </label>
-          )}
 
-          <OfficeSelect value={office} onChange={setOfficeOverride} disabled={submitting} />
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">La fecha y la persona que registra la salida se asignan automáticamente.</p>
+            <label className={INVENTORY_LABEL_CLASS}>
+              Tipo de salida
+              <select
+                value={exitType}
+                onChange={(event) => {
+                  setExitType(event.target.value as InventoryExitType);
+                  setAssignedTo("");
+                  setErrorMessage(null);
+                }}
+                disabled={submitting}
+                className={`cursor-pointer ${INVENTORY_FIELD_CLASS}`}
+              >
+                {INVENTORY_EXIT_TYPES.map((value) => (
+                  <option key={value} value={value}>
+                    {INVENTORY_EXIT_TYPE_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          {checkingStock && <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">Verificando existencias antes de guardar…</p>}
-          {errorMessage && <p role="alert" className={INVENTORY_ERROR_CLASS}>{errorMessage}</p>}
-          {successMessage && <p role="status" className={INVENTORY_SUCCESS_CLASS}>{successMessage} <Link className="font-medium underline" href="/backoffice/inventory/orders">Ver historial</Link></p>}
-          <button type="submit" disabled={!canSubmit || exceedsAvailableStock} className={INVENTORY_BUTTON_CLASS}>{submitting ? "Guardando salida…" : "Registrar salida"}</button>
-        </form>
-      )}
+            {exitType === "allocation" ? (
+              <label className={INVENTORY_LABEL_CLASS}>
+                Asignar a
+                <input
+                  type="text"
+                  maxLength={160}
+                  required
+                  value={assignedTo}
+                  onChange={(event) => {
+                    setAssignedTo(event.target.value);
+                    setErrorMessage(null);
+                  }}
+                  disabled={submitting}
+                  className={INVENTORY_FIELD_CLASS}
+                />
+              </label>
+            ) : null}
+
+            <OfficeSelect value={office} onChange={setOfficeOverride} disabled={submitting} />
+            <p className="text-xs text-muted">
+              La fecha y la persona que registra la salida se asignan automáticamente.
+            </p>
+
+            {checkingStock ? (
+              <p role="status" className="font-mono text-xs text-accent">
+                Verificando existencias antes de guardar…
+              </p>
+            ) : null}
+
+            {errorMessage ? (
+              <ErrorState title="No se pudo registrar la salida" message={errorMessage} />
+            ) : null}
+
+            {successMessage ? (
+              <div className="space-y-2">
+                <SuccessBanner message={successMessage} />
+                <Link
+                  className="inline-block text-sm font-medium text-accent underline underline-offset-4 hover:text-accent-strong"
+                  href="/backoffice/inventory/orders"
+                >
+                  Ver historial →
+                </Link>
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={!canSubmit || exceedsAvailableStock}
+              className={INVENTORY_BUTTON_CLASS}
+            >
+              {submitting ? "Guardando salida…" : "Registrar salida"}
+            </button>
+          </form>
+        </Card>
+      ) : null}
     </main>
   );
 }

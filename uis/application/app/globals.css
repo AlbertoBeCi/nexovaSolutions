@@ -1,54 +1,259 @@
 @import "tailwindcss";
 
-/* Sistema visual Modo Operate — Nexova Operaciones */
+/* Sistema visual "Transatlantic Executive Ledger / Modo Operate" — Nexova Operaciones */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
+
 :root {
   color-scheme: light dark;
-  --background: #f6f6f3;
-  --sidebar: #ecece6;
+  /* Tokens canónicos (claro — apps internas) */
+  --bg: #f6f6f3;
+  --bg-alt: #eae7df;
   --surface: #ffffff;
-  --foreground: #141715;
-  --foreground-muted: #525954;
-  --border-subtle: #dcdcd4;
+  --sidebar: #ecece6;
+  --ink: #121513;
+  --muted: #4a524d;
   --accent: #1f4e37;
   --accent-strong: #163a28;
+  --accent-soft: #e0ebe4;
   --accent-ink: #ffffff;
+  --line: #dcdcd4;
+  --inverse: #14281d;
+  --inverse-ink: #f4f3ef;
+  --inverse-muted: #b8c7be;
+
+  /* Estados semánticos cálidos (sin neón, contraste AA) */
+  --status-ok-bg: #e0ebe4;
+  --status-ok-ink: #163a28;
+  --status-ok-line: #b9d1c2;
+  --status-warn-bg: #f3ead4;
+  --status-warn-ink: #664912;
+  --status-warn-line: #decca0;
+  --status-err-bg: #f5e2de;
+  --status-err-ink: #7a271a;
+  --status-err-line: #dfc0b8;
+  --status-info-bg: #e6eae7;
+  --status-info-ink: #2c3d34;
+  --status-info-line: #c7d1ca;
+
+  /* Alias compatibles con componentes existentes */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --foreground-muted: var(--muted);
+  --border-subtle: var(--line);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+:root[data-theme="dark"],
+:root.dark {
+  color-scheme: dark;
+  --bg: #0f1210;
+  --bg-alt: #161b18;
+  --surface: #181d1a;
+  --sidebar: #151917;
+  --ink: #edefe9;
+  --muted: #a2aba5;
+  --accent: #68b684;
+  --accent-strong: #84cc9e;
+  --accent-soft: #1a2d22;
+  --accent-ink: #0c130f;
+  --line: #28302b;
+  --inverse: #1b2f24;
+  --inverse-ink: #edefe9;
+  --inverse-muted: #b4c2ba;
+
+  --status-ok-bg: #172b1f;
+  --status-ok-ink: #9bd6b0;
+  --status-ok-line: #294935;
+  --status-warn-bg: #2b2313;
+  --status-warn-ink: #e5c67d;
+  --status-warn-line: #493b1f;
+  --status-err-bg: #2c1916;
+  --status-err-ink: #eaa79c;
+  --status-err-line: #4f2a24;
+  --status-info-bg: #1b221e;
+  --status-info-ink: #b9c8bf;
+  --status-info-line: #2d3832;
+
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --foreground-muted: var(--muted);
+  --border-subtle: var(--line);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f1210;
-    --sidebar: #151917;
+  :root:not([data-theme="light"]) {
+    --bg: #0f1210;
+    --bg-alt: #161b18;
     --surface: #181d1a;
-    --foreground: #edefe9;
-    --foreground-muted: #a2aba5;
-    --border-subtle: #28302b;
+    --sidebar: #151917;
+    --ink: #edefe9;
+    --muted: #a2aba5;
     --accent: #68b684;
     --accent-strong: #84cc9e;
+    --accent-soft: #1a2d22;
     --accent-ink: #0c130f;
+    --line: #28302b;
+    --inverse: #1b2f24;
+    --inverse-ink: #edefe9;
+    --inverse-muted: #b4c2ba;
+
+    --status-ok-bg: #172b1f;
+    --status-ok-ink: #9bd6b0;
+    --status-ok-line: #294935;
+    --status-warn-bg: #2b2313;
+    --status-warn-ink: #e5c67d;
+    --status-warn-line: #493b1f;
+    --status-err-bg: #2c1916;
+    --status-err-ink: #eaa79c;
+    --status-err-line: #4f2a24;
+    --status-info-bg: #1b221e;
+    --status-info-ink: #b9c8bf;
+    --status-info-line: #2d3832;
+
+    --background: var(--bg);
+    --foreground: var(--ink);
+    --foreground-muted: var(--muted);
+    --border-subtle: var(--line);
   }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-sidebar: var(--sidebar);
+  --color-bg: var(--bg);
+  --color-bg-alt: var(--bg-alt);
   --color-surface: var(--surface);
-  --color-foreground: var(--foreground);
-  --color-foreground-muted: var(--foreground-muted);
-  --color-border-subtle: var(--border-subtle);
+  --color-sidebar: var(--sidebar);
+  --color-inverse: var(--inverse);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-ink-inverse: var(--inverse-ink);
+  --color-ink-inverse-muted: var(--inverse-muted);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
+  --color-line: var(--line);
+  --color-status-ok-bg: var(--status-ok-bg);
+  --color-status-ok-ink: var(--status-ok-ink);
+  --color-status-ok-line: var(--status-ok-line);
+  --color-status-warn-bg: var(--status-warn-bg);
+  --color-status-warn-ink: var(--status-warn-ink);
+  --color-status-warn-line: var(--status-warn-line);
+  --color-status-err-bg: var(--status-err-bg);
+  --color-status-err-ink: var(--status-err-ink);
+  --color-status-err-line: var(--status-err-line);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-info-ink: var(--status-info-ink);
+  --color-status-info-line: var(--status-info-line);
+
+  /* Alias legados */
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-foreground-muted: var(--muted);
+  --color-border-subtle: var(--line);
+
+  --font-display: var(--font-libre-baskerville), Georgia, serif;
   --font-sans: var(--font-public-sans), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-public-sans), system-ui, sans-serif;
 }
 
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.tabular-nums,
 table th,
 table td {
   font-variant-numeric: tabular-nums;
+}
+
+/* Tablas adaptables: cabecera sticky y tarjetas apiladas bajo 600px */
+.nexova-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+@container (width < 600px) {
+  .nexova-table-stack,
+  .nexova-table-stack thead,
+  .nexova-table-stack tbody,
+  .nexova-table-stack tr,
+  .nexova-table-stack th,
+  .nexova-table-stack td {
+    display: block;
+  }
+
+  .nexova-table-stack thead {
+    display: none;
+  }
+
+  .nexova-table-stack tbody tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    padding: 0.75rem 0.875rem;
+  }
+
+  .nexova-table-stack tbody th,
+  .nexova-table-stack tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    border: 0;
+    padding: 0.3rem 0;
+    text-align: right;
+  }
+
+  .nexova-table-stack tbody th {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
+    text-align: left;
+  }
+
+  .nexova-table-stack tbody td[data-label]::before {
+    content: attr(data-label);
+    font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    flex-shrink: 0;
+  }
+}
+
+[data-theme-switching],
+[data-theme-switching] * {
+  transition: none !important;
+}
+
+body,
+header,
+aside,
+.transition-theme {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  header,
+  aside,
+  .transition-theme {
+    transition: none;
+  }
 }

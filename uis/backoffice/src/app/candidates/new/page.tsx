@@ -1,8 +1,6 @@
 /**
  * NEXOVA SOLUTIONS - candidates/new/page.tsx
- * Alta de un candidato nuevo. El endpoint de creación no acepta
- * status/stage, así que si el usuario elige algo distinto del valor por
- * defecto se hace un POST y, si hace falta, un PATCH inmediato después.
+ * Alta editorial de un candidato nuevo en el pipeline.
  */
 
 "use client";
@@ -12,7 +10,8 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { createCandidate, updateCandidateStatusStage } from "../../../services/api";
 import type { CandidateStage, CandidateStatus } from "../../../types/candidate";
-import { CandidateSelect, STATUS_OPTIONS, STAGE_OPTIONS } from "../_components/candidate-select";
+import { buttonStyles, Card, ErrorState, SectionKicker } from "../../_components/ui";
+import { CandidateSelect, STAGE_OPTIONS, STATUS_OPTIONS } from "../_components/candidate-select";
 import {
   CandidateFields,
   EMPTY_CANDIDATE_FIELDS,
@@ -41,8 +40,6 @@ export default function NewCandidatePage() {
 
     try {
       const created = await createCandidate(toCandidateInput(fields));
-      // El POST siempre crea con status/stage por defecto de la API;
-      // si el usuario eligió otros, se ajustan con un PATCH aparte.
       const finalCandidate =
         status !== created.status || stage !== created.stage
           ? await updateCandidateStatusStage(created.id, { status, stage })
@@ -61,67 +58,78 @@ export default function NewCandidatePage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <Link
         href="/"
-        className="inline-flex w-fit items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+        className="inline-flex w-fit items-center gap-1 rounded-sm font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         ← Volver al listado
       </Link>
 
-      <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">Registrar candidato</h1>
-
-      {successMessage && (
-        <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900 dark:bg-green-950 dark:text-green-300">
-          {successMessage}{" "}
-          {createdId && (
-            <Link href={`/candidates/${createdId}`} className="font-medium underline">
-              Ver ficha
-            </Link>
-          )}
+      <div className="space-y-1">
+        <SectionKicker index="01">Operativa · Alta en pipeline</SectionKicker>
+        <p className="text-sm text-muted">
+          Registra los datos del candidato y asigna su estado y etapa inicial.
         </p>
-      )}
+      </div>
 
-      {errorMessage && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          {errorMessage}
-        </p>
-      )}
-
-      <form
-        onSubmit={handleSubmit}
-        className="flex flex-col gap-6 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950"
-      >
-        <CandidateFields value={fields} onChange={setFields} disabled={submitting} />
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <CandidateSelect
-            label="Estado inicial"
-            options={STATUS_OPTIONS}
-            id="candidate-initial-status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as CandidateStatus)}
-            disabled={submitting}
-          />
-
-          <CandidateSelect
-            label="Etapa inicial"
-            options={STAGE_OPTIONS}
-            id="candidate-initial-stage"
-            value={stage}
-            onChange={(event) => setStage(event.target.value as CandidateStage)}
-            disabled={submitting}
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex w-fit items-center justify-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300"
+      {successMessage ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-status-ok-line bg-status-ok-bg px-4 py-3 text-sm font-medium text-status-ok-ink"
         >
-          {submitting ? "Guardando..." : "Registrar candidato"}
-        </button>
-      </form>
+          <span>{successMessage}</span>
+          {createdId ? (
+            <Link href={`/candidates/${createdId}`} className="font-semibold underline underline-offset-4">
+              Ver ficha →
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
+      {errorMessage ? (
+        <ErrorState title="No se pudo registrar el candidato" message={errorMessage} />
+      ) : null}
+
+      <Card padding="lg">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+          <CandidateFields value={fields} onChange={setFields} disabled={submitting} />
+
+          <div className="grid grid-cols-1 gap-4 border-t border-line pt-5 sm:grid-cols-2">
+            <CandidateSelect
+              label="Estado inicial"
+              options={STATUS_OPTIONS}
+              id="candidate-initial-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value as CandidateStatus)}
+              disabled={submitting}
+            />
+
+            <CandidateSelect
+              label="Etapa inicial"
+              options={STAGE_OPTIONS}
+              id="candidate-initial-stage"
+              value={stage}
+              onChange={(event) => setStage(event.target.value as CandidateStage)}
+              disabled={submitting}
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              disabled={submitting}
+              className={buttonStyles("primary", "md")}
+            >
+              {submitting ? "Guardando…" : "Registrar candidato"}
+            </button>
+            <Link href="/" className={buttonStyles("secondary", "md")}>
+              Cancelar
+            </Link>
+          </div>
+        </form>
+      </Card>
     </main>
   );
 }

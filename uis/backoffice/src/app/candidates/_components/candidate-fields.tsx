@@ -1,13 +1,13 @@
 /**
  * NEXOVA SOLUTIONS - candidates/_components/candidate-fields.tsx
- * Formulario reutilizable de datos de candidato, compartido por las
- * pantallas de alta (new/page.tsx) y edición ([id]/edit/page.tsx).
+ * Formulario reutilizable de datos de candidato, compartido por alta y edición.
  */
 
 "use client";
 
 import type { ChangeEvent } from "react";
 import type { CandidateInput } from "../../../services/api";
+import { FIELD_BASE_CLASS, LABEL_BASE_CLASS } from "../../_components/ui";
 
 export interface CandidateFieldsValue {
   name: string;
@@ -29,8 +29,6 @@ export const EMPTY_CANDIDATE_FIELDS: CandidateFieldsValue = {
   yearsOfExperience: "",
 };
 
-/** Convierte el estado de texto del formulario al payload que espera la API:
- *  recorta espacios y convierte cadenas vacías de URL en `null`. */
 export function toCandidateInput(fields: CandidateFieldsValue): CandidateInput {
   return {
     name: fields.name.trim(),
@@ -43,18 +41,12 @@ export function toCandidateInput(fields: CandidateFieldsValue): CandidateInput {
   };
 }
 
-const inputClassName =
-  "w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-none disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50";
-const labelClassName = "mb-1 block text-xs font-medium text-zinc-500 dark:text-zinc-400";
-
 interface CandidateFieldsProps {
   value: CandidateFieldsValue;
   onChange: (value: CandidateFieldsValue) => void;
   disabled?: boolean;
 }
 
-/** Campos de datos personales/profesionales del candidato, sin estado/etapa
- *  (esos se gestionan aparte porque solo existen tras la creación). */
 export function CandidateFields({ value, onChange, disabled = false }: CandidateFieldsProps) {
   function handleChange(field: keyof CandidateFieldsValue) {
     return (event: ChangeEvent<HTMLInputElement>) => {
@@ -65,7 +57,9 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div>
-        <label htmlFor="candidate-name" className={labelClassName}>Nombre completo</label>
+        <label htmlFor="candidate-name" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+          Nombre completo
+        </label>
         <input
           id="candidate-name"
           type="text"
@@ -73,12 +67,14 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
           onChange={handleChange("name")}
           required
           disabled={disabled}
-          className={inputClassName}
+          className={FIELD_BASE_CLASS}
         />
       </div>
 
       <div>
-        <label htmlFor="candidate-email" className={labelClassName}>Email</label>
+        <label htmlFor="candidate-email" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+          Email
+        </label>
         <input
           id="candidate-email"
           type="email"
@@ -86,12 +82,14 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
           onChange={handleChange("email")}
           required
           disabled={disabled}
-          className={inputClassName}
+          className={FIELD_BASE_CLASS}
         />
       </div>
 
       <div>
-        <label htmlFor="candidate-phone" className={labelClassName}>Teléfono</label>
+        <label htmlFor="candidate-phone" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+          Teléfono
+        </label>
         <input
           id="candidate-phone"
           type="tel"
@@ -99,12 +97,14 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
           onChange={handleChange("phone")}
           required
           disabled={disabled}
-          className={inputClassName}
+          className={`${FIELD_BASE_CLASS} font-mono tabular-nums`}
         />
       </div>
 
       <div>
-        <label htmlFor="candidate-position" className={labelClassName}>Puesto</label>
+        <label htmlFor="candidate-position" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+          Puesto
+        </label>
         <input
           id="candidate-position"
           type="text"
@@ -112,12 +112,14 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
           onChange={handleChange("position")}
           required
           disabled={disabled}
-          className={inputClassName}
+          className={FIELD_BASE_CLASS}
         />
       </div>
 
       <div>
-        <label htmlFor="candidate-linkedinUrl" className={labelClassName}>LinkedIn</label>
+        <label htmlFor="candidate-linkedinUrl" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+          LinkedIn
+        </label>
         <input
           id="candidate-linkedinUrl"
           type="url"
@@ -125,12 +127,14 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
           onChange={handleChange("linkedinUrl")}
           placeholder="https://linkedin.com/in/..."
           disabled={disabled}
-          className={inputClassName}
+          className={FIELD_BASE_CLASS}
         />
       </div>
 
       <div>
-        <label htmlFor="candidate-resumeUrl" className={labelClassName}>CV (URL)</label>
+        <label htmlFor="candidate-resumeUrl" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+          CV (URL)
+        </label>
         <input
           id="candidate-resumeUrl"
           type="url"
@@ -138,12 +142,14 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
           onChange={handleChange("resumeUrl")}
           placeholder="https://..."
           disabled={disabled}
-          className={inputClassName}
+          className={FIELD_BASE_CLASS}
         />
       </div>
 
       <div>
-        <label htmlFor="candidate-yearsOfExperience" className={labelClassName}>Años de experiencia</label>
+        <label htmlFor="candidate-yearsOfExperience" className={`${LABEL_BASE_CLASS} mb-1.5`}>
+          Años de experiencia
+        </label>
         <input
           id="candidate-yearsOfExperience"
           type="number"
@@ -153,7 +159,7 @@ export function CandidateFields({ value, onChange, disabled = false }: Candidate
           onChange={handleChange("yearsOfExperience")}
           required
           disabled={disabled}
-          className={inputClassName}
+          className={`${FIELD_BASE_CLASS} font-mono tabular-nums`}
         />
       </div>
     </div>

@@ -7,6 +7,12 @@
 "use client";
 
 import {
+  Badge,
+  ResponsiveTable,
+  TABLE_CELL_CLASS,
+  TABLE_HEAD_CELL_CLASS,
+} from "@/app/_components/ui";
+import {
   INCIDENT_BRANCH_LABELS,
   INCIDENT_CATEGORY_LABELS,
   INCIDENT_ORIGIN_LABELS,
@@ -34,57 +40,65 @@ export function IncidentTable({
   onStatusChange: (incident: Incident, nextStatus: IncidentStatus) => void;
 }) {
   return (
-    <div className="relative overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-      <table className="w-full min-w-[56rem] text-left text-sm">
-        <caption className="sr-only">Incidencias registradas</caption>
-        <thead className="bg-zinc-50 text-xs uppercase tracking-wide text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-          <tr>
-            <th scope="col" className="px-4 py-3 font-medium">Incidencia</th>
-            <th scope="col" className="px-4 py-3 font-medium">Categoría</th>
-            <th scope="col" className="px-4 py-3 font-medium">Origen</th>
-            <th scope="col" className="px-4 py-3 font-medium">Sede</th>
-            <th scope="col" className="px-4 py-3 font-medium">Creada</th>
-            <th scope="col" className="px-4 py-3 font-medium">Estado</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {incidents.map((incident) => {
-            const busy = busyId === incident.id;
-            return (
-              <tr key={incident.id} className="align-top">
-                <td className="px-4 py-3">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-medium text-zinc-900 dark:text-zinc-50">{incident.title}</span>
-                    <span className="max-w-96 text-xs text-zinc-500 dark:text-zinc-400">
-                      {incident.description}
+    <ResponsiveTable captionId="incidents-table-caption" caption="Incidencias registradas">
+      <thead>
+        <tr>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Incidencia</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Categoría</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Origen</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Sede</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Creada (UTC)</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {incidents.map((incident) => {
+          const busy = busyId === incident.id;
+          return (
+            <tr
+              key={incident.id}
+              className="align-top transition-colors duration-150 hover:bg-bg-alt/40"
+            >
+              <td data-label="Incidencia" className={TABLE_CELL_CLASS}>
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-medium text-ink">
+                    <span className="mr-1.5 font-mono text-xs text-muted tabular-nums">
+                      #{incident.id}
                     </span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                  {INCIDENT_CATEGORY_LABELS[incident.category]}
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                  {INCIDENT_ORIGIN_LABELS[incident.origin]}
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
+                    {incident.title}
+                  </span>
+                  <span className="max-w-96 text-xs text-muted">{incident.description}</span>
+                </div>
+              </td>
+              <td data-label="Categoría" className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                <Badge tone="neutral">{INCIDENT_CATEGORY_LABELS[incident.category]}</Badge>
+              </td>
+              <td data-label="Origen" className={`${TABLE_CELL_CLASS} whitespace-nowrap text-muted`}>
+                {INCIDENT_ORIGIN_LABELS[incident.origin]}
+              </td>
+              <td data-label="Sede" className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                <Badge tone="accent" mono>
                   {INCIDENT_BRANCH_LABELS[incident.branch]}
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                  {dateFormatter.format(new Date(incident.createdAt))}
-                </td>
-                <td className="px-4 py-3">
-                  <StatusSelect
-                    incidentId={incident.id}
-                    status={incident.status}
-                    disabled={busy}
-                    onChange={(nextStatus) => onStatusChange(incident, nextStatus)}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                </Badge>
+              </td>
+              <td
+                data-label="Creada (UTC)"
+                className={`${TABLE_CELL_CLASS} whitespace-nowrap font-mono text-xs text-muted tabular-nums`}
+              >
+                {dateFormatter.format(new Date(incident.createdAt))}
+              </td>
+              <td data-label="Estado" className={TABLE_CELL_CLASS}>
+                <StatusSelect
+                  incidentId={incident.id}
+                  status={incident.status}
+                  disabled={busy}
+                  onChange={(nextStatus) => onStatusChange(incident, nextStatus)}
+                />
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </ResponsiveTable>
   );
 }

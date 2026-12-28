@@ -7,6 +7,13 @@
 "use client";
 
 import {
+  Badge,
+  Button,
+  ResponsiveTable,
+  TABLE_CELL_CLASS,
+  TABLE_HEAD_CELL_CLASS,
+} from "@/app/_components/ui";
+import {
   CATEGORY_LABELS,
   COUNTRY_LABELS,
   STATUS_LABELS,
@@ -24,9 +31,6 @@ const renewalFormatter = new Intl.DateTimeFormat("es-ES", {
   timeZone: "UTC",
 });
 
-const ACTION_BUTTON_CLASS =
-  "rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ring-1 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:outline-zinc-50";
-
 export function SupplierTable({
   suppliers,
   busyId,
@@ -41,96 +45,95 @@ export function SupplierTable({
   onDelete: (supplier: Supplier) => void;
 }) {
   return (
-    <div className="relative overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-      <table className="w-full min-w-[56rem] text-left text-sm">
-        <caption className="sr-only">Directorio de proveedores</caption>
-        <thead className="bg-zinc-50 text-xs uppercase tracking-wide text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-          <tr>
-            <th scope="col" className="px-4 py-3 font-medium">Nombre</th>
-            <th scope="col" className="px-4 py-3 font-medium">País</th>
-            <th scope="col" className="px-4 py-3 font-medium">Categorías</th>
-            <th scope="col" className="px-4 py-3 font-medium">Tarifa mensual</th>
-            <th scope="col" className="px-4 py-3 font-medium">Estado</th>
-            <th scope="col" className="px-4 py-3 font-medium">
-              <span className="sr-only">Acciones</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {suppliers.map((supplier) => {
-            const busy = busyId === supplier.id;
-            const nextStatus = supplier.status === "active" ? "suspended" : "active";
-            return (
-              <tr key={supplier.id} className="align-top">
-                <td className="px-4 py-3">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-medium text-zinc-900 dark:text-zinc-50">{supplier.name}</span>
-                    {supplier.contactEmail && (
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">{supplier.contactEmail}</span>
-                    )}
-                    {supplier.contractRenewalDate && (
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Renovación: {renewalFormatter.format(new Date(supplier.contractRenewalDate))}
-                      </span>
-                    )}
-                    {supplier.notes && (
-                      <span className="max-w-64 text-xs text-zinc-500 dark:text-zinc-400">{supplier.notes}</span>
-                    )}
-                  </div>
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                  {COUNTRY_LABELS[supplier.country]}
-                </td>
-                <td className="px-4 py-3">
-                  <ul className="flex flex-wrap gap-1">
-                    {supplier.categories.map((category) => (
-                      <li
-                        key={category}
-                        className="rounded-md bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                      >
-                        {CATEGORY_LABELS[category]}
-                      </li>
-                    ))}
-                  </ul>
-                </td>
-                <td className="px-4 py-3">
-                  <RateEditor
-                    supplier={supplier}
+    <ResponsiveTable captionId="suppliers-table-caption" caption="Directorio de proveedores">
+      <thead>
+        <tr>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Nombre</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>País</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Categorías</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Tarifa mensual</th>
+          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Estado</th>
+          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>
+            <span className="sr-only">Acciones</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {suppliers.map((supplier) => {
+          const busy = busyId === supplier.id;
+          const nextStatus = supplier.status === "active" ? "suspended" : "active";
+          return (
+            <tr
+              key={supplier.id}
+              className="align-top transition-colors duration-150 hover:bg-bg-alt/40"
+            >
+              <td data-label="Nombre" className={TABLE_CELL_CLASS}>
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-medium text-ink">{supplier.name}</span>
+                  {supplier.contactEmail && (
+                    <span className="font-mono text-xs text-muted">{supplier.contactEmail}</span>
+                  )}
+                  {supplier.contractRenewalDate && (
+                    <span className="font-mono text-xs text-muted tabular-nums">
+                      Renovación: {renewalFormatter.format(new Date(supplier.contractRenewalDate))}
+                    </span>
+                  )}
+                  {supplier.notes && (
+                    <span className="max-w-64 text-xs text-muted">{supplier.notes}</span>
+                  )}
+                </div>
+              </td>
+              <td data-label="País" className={`${TABLE_CELL_CLASS} whitespace-nowrap text-muted`}>
+                {COUNTRY_LABELS[supplier.country]}
+              </td>
+              <td data-label="Categorías" className={TABLE_CELL_CLASS}>
+                <ul className="flex flex-wrap gap-1">
+                  {supplier.categories.map((category) => (
+                    <li key={category}>
+                      <Badge tone="neutral">{CATEGORY_LABELS[category]}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </td>
+              <td data-label="Tarifa mensual" className={TABLE_CELL_CLASS}>
+                <RateEditor
+                  supplier={supplier}
+                  disabled={busy}
+                  onSave={(monthlyRate) => onSaveRate(supplier, monthlyRate)}
+                />
+              </td>
+              <td data-label="Estado" className={TABLE_CELL_CLASS}>
+                <StatusBadge status={supplier.status} />
+              </td>
+              <td data-label="Acciones" className={TABLE_CELL_CLASS}>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onToggleStatus(supplier)}
                     disabled={busy}
-                    onSave={(monthlyRate) => onSaveRate(supplier, monthlyRate)}
-                  />
-                </td>
-                <td className="px-4 py-3">
-                  <StatusBadge status={supplier.status} />
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onToggleStatus(supplier)}
-                      disabled={busy}
-                      aria-label={`${nextStatus === "active" ? "Activar" : "Suspender"} a ${supplier.name}`}
-                      title={`Cambiar a «${STATUS_LABELS[nextStatus]}»`}
-                      className={`${ACTION_BUTTON_CLASS} text-zinc-700 ring-zinc-300 hover:bg-zinc-100 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-800`}
-                    >
-                      {nextStatus === "active" ? "Activar" : "Suspender"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(supplier)}
-                      disabled={busy}
-                      aria-label={`Eliminar a ${supplier.name}`}
-                      className={`${ACTION_BUTTON_CLASS} text-red-700 ring-red-200 hover:bg-red-50 dark:text-red-300 dark:ring-red-900 dark:hover:bg-red-950`}
-                    >
-                      Eliminar
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                    aria-label={`${nextStatus === "active" ? "Activar" : "Suspender"} a ${supplier.name}`}
+                    title={`Cambiar a «${STATUS_LABELS[nextStatus]}»`}
+                  >
+                    {nextStatus === "active" ? "Activar" : "Suspender"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={() => onDelete(supplier)}
+                    disabled={busy}
+                    aria-label={`Eliminar a ${supplier.name}`}
+                  >
+                    Eliminar
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </ResponsiveTable>
   );
 }
