@@ -1,15 +1,13 @@
 /**
  * NEXOVA SOLUTIONS - incidencias/_components/csv-uploader.tsx
- * Zona de subida de un CSV de tickets de soporte: soporta arrastrar y
- * soltar (drag & drop) y selector de archivo tradicional. Solo valida la
- * extensión en cliente (UX inmediata); la validación real de columnas y
- * reglas de negocio la hace services/api (ver POST /api/incidents/analyze).
+ * Zona editorial drag & drop para subir un CSV de tickets (máx. 5 MB).
  */
 
 "use client";
 
 import { useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
+import { ErrorState } from "../../_components/ui";
 
 interface CsvUploaderProps {
   onFileSelected: (file: File) => void;
@@ -52,12 +50,11 @@ export function CsvUploader({ onFileSelected, disabled = false }: CsvUploaderPro
 
   function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
     handleFile(event.target.files?.[0]);
-    // permite volver a seleccionar el mismo archivo dos veces seguidas
     event.target.value = "";
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}
@@ -75,19 +72,22 @@ export function CsvUploader({ onFileSelected, disabled = false }: CsvUploaderPro
         }}
         onDragLeave={() => setIsDraggingOver(false)}
         onDrop={handleDrop}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors ${
+        className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed px-6 py-11 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
           disabled ? "cursor-not-allowed opacity-60" : ""
         } ${
           isDraggingOver
-            ? "border-zinc-500 bg-zinc-100 dark:border-zinc-400 dark:bg-zinc-800"
-            : "border-zinc-300 bg-zinc-50 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600"
+            ? "border-accent bg-accent-soft"
+            : "border-line bg-surface hover:border-accent hover:bg-bg-alt/50"
         }`}
       >
-        <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+        <span className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-line bg-bg-alt font-mono text-xs font-semibold text-accent">
+          CSV
+        </span>
+        <p className="mt-1 text-sm font-semibold text-ink">
           Arrastra aquí tu archivo CSV de tickets de soporte
         </p>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          o haz clic para seleccionarlo desde tu equipo
+        <p className="text-xs text-muted">
+          o haz clic para seleccionarlo desde tu equipo · Límite <span className="font-mono tabular-nums">5 MB</span>
         </p>
         <input
           ref={inputRef}
@@ -100,11 +100,7 @@ export function CsvUploader({ onFileSelected, disabled = false }: CsvUploaderPro
         />
       </div>
 
-      {localError && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          {localError}
-        </p>
-      )}
+      {localError ? <ErrorState title="Archivo no válido" message={localError} /> : null}
     </div>
   );
 }

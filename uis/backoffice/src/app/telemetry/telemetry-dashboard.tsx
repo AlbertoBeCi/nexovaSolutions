@@ -4,6 +4,19 @@ import { useEffect, useState } from "react";
 
 import type { TelemetryReport } from "../../../../../packages/shared/types/telemetry-report";
 import { getTelemetryReport } from "../../services/telemetry-report";
+import {
+  Badge,
+  buttonStyles,
+  Card,
+  EmptyState,
+  ErrorState,
+  ResponsiveTable,
+  SectionKicker,
+  TABLE_CELL_CLASS,
+  TABLE_HEAD_CELL_CLASS,
+  TABLE_NUM_CELL_CLASS,
+  TableSkeleton,
+} from "../_components/ui";
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   page_viewed: "Página visitada",
@@ -34,6 +47,8 @@ function formatPeriod(value: string): string {
 }
 
 function MetricSection<T extends object>({
+  index,
+  captionId,
   title,
   description,
   rows,
@@ -41,6 +56,8 @@ function MetricSection<T extends object>({
   rowKey,
   columns,
 }: {
+  index: string;
+  captionId: string;
   title: string;
   description: string;
   rows: T[];
@@ -49,42 +66,59 @@ function MetricSection<T extends object>({
   columns: Array<{ label: string; render: (row: T) => React.ReactNode; align?: "left" | "right" }>;
 }) {
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-      <header className="mb-4">
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">{title}</h2>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{description}</p>
+    <Card padding="md" className="space-y-4">
+      <header className="space-y-1 border-b border-line pb-3">
+        <SectionKicker index={index}>Métrica operativa</SectionKicker>
+        <h2 className="font-display text-lg font-bold text-ink">{title}</h2>
+        <p className="text-sm text-muted">{description}</p>
       </header>
       {rows.length === 0 ? (
-        <p className="rounded-lg bg-zinc-50 px-4 py-5 text-sm text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-          {emptyMessage}
-        </p>
+        <EmptyState kicker="Sin actividad" title={emptyMessage} description="Los registros aparecerán cuando haya tráfico en la ventana UTC consultada." />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                {columns.map((column) => (
-                  <th key={column.label} scope="col" className={`px-3 py-2 ${column.align === "right" ? "text-right" : ""}`}>
-                    {column.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={rowKey(row)} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
-                  {columns.map((column) => (
-                    <td key={column.label} className={`px-3 py-3 text-zinc-700 dark:text-zinc-200 ${column.align === "right" ? "text-right tabular-nums" : ""}`}>
+        <ResponsiveTable captionId={captionId} caption={title}>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th
+                  key={column.label}
+                  scope="col"
+                  className={`${TABLE_HEAD_CELL_CLASS} ${column.align === "right" ? "text-right" : ""}`}
+                >
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={rowKey(row)} className="transition-colors duration-150 hover:bg-bg-alt/40">
+                {columns.map((column, colIdx) =>
+                  colIdx === 0 ? (
+                    <th
+                      key={column.label}
+                      scope="row"
+                      className={`${TABLE_CELL_CLASS} whitespace-nowrap font-mono text-xs text-ink tabular-nums`}
+                    >
+                      {column.render(row)}
+                    </th>
+                  ) : (
+                    <td
+                      key={column.label}
+                      data-label={column.label}
+                      className={
+                        column.align === "right" ? TABLE_NUM_CELL_CLASS : `${TABLE_CELL_CLASS} text-muted`
+                      }
+                    >
                       {column.render(row)}
                     </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  )
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </ResponsiveTable>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -121,46 +155,59 @@ export function TelemetryDashboard() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-10">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">Operaciones de ingeniería</p>
-          <h1 className="mt-1 text-2xl font-semibold text-zinc-900 dark:text-zinc-50">Reporte técnico de telemetría</h1>
-          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-            Volumen, errores, latencia y autenticación del sistema.
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1.5">
+          <SectionKicker index="06">Analítica · Observabilidad UTC · Sin PII</SectionKicker>
+          <p className="text-sm text-muted">
+            Volumen de eventos, errores de peticiones, latencia observada y accesos del sistema.
           </p>
-          {report && (
-            <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-300">
-              Período UTC: <time dateTime={report.period.from}>{formatPeriod(report.period.from)}</time>
+          {report ? (
+            <p className="pt-1 font-mono text-xs text-muted tabular-nums">
+              Período UTC:{" "}
+              <time dateTime={report.period.from}>{formatPeriod(report.period.from)}</time>
               {" — "}
               <time dateTime={report.period.to}>{formatPeriod(report.period.to)}</time>
             </p>
-          )}
+          ) : null}
         </div>
-        <button
-          type="button"
-          onClick={refreshReport}
-          disabled={loading}
-          className="inline-flex w-fit items-center justify-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-wait disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          {loading ? "Actualizando…" : "Actualizar reporte"}
-        </button>
-      </header>
-
-      {loading && <p role="status" aria-live="polite" className="text-sm text-zinc-500 dark:text-zinc-400">Cargando métricas técnicas…</p>}
-
-      {error && (
-        <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <button type="button" onClick={refreshReport} className="rounded-md border border-red-300 px-3 py-1.5 font-medium hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-red-800 dark:hover:bg-red-900">
-            Reintentar
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="info" mono>
+            Sin datos personales
+          </Badge>
+          <button
+            type="button"
+            onClick={refreshReport}
+            disabled={loading}
+            className={buttonStyles("primary", "sm", "disabled:cursor-wait")}
+          >
+            {loading ? "Actualizando…" : "Actualizar reporte"}
           </button>
         </div>
-      )}
+      </header>
 
-      {report && (
+      {loading ? (
+        <div className="space-y-3">
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-accent">
+            Cargando métricas técnicas…
+          </p>
+          <TableSkeleton rows={4} columns={4} label="Cargando métricas técnicas…" />
+        </div>
+      ) : null}
+
+      {error ? (
+        <ErrorState
+          title="No se pudo cargar la telemetría"
+          message={error}
+          onRetry={refreshReport}
+        />
+      ) : null}
+
+      {report ? (
         <div className="flex flex-col gap-5">
           <MetricSection
+            index="01"
+            captionId="telemetry-volume-caption"
             title="Volumen de eventos"
             description="Eventos registrados por día y tipo."
             rows={report.metrics.events_per_day}
@@ -168,12 +215,17 @@ export function TelemetryDashboard() {
             rowKey={(row) => `${row.date}-${row.event_type}`}
             columns={[
               { label: "Día UTC", render: (row) => row.date },
-              { label: "Tipo de evento", render: (row) => EVENT_TYPE_LABELS[row.event_type] ?? "Otro evento técnico" },
+              {
+                label: "Tipo de evento",
+                render: (row) => EVENT_TYPE_LABELS[row.event_type] ?? "Otro evento técnico",
+              },
               { label: "Eventos", align: "right", render: (row) => numberFormatter.format(row.events) },
             ]}
           />
 
           <MetricSection
+            index="02"
+            captionId="telemetry-errors-caption"
             title="Errores de peticiones"
             description="Errores HTTP y fallos de red observados por el cliente, agrupados por ruta."
             rows={report.metrics.request_error_rate}
@@ -181,7 +233,14 @@ export function TelemetryDashboard() {
             rowKey={(row) => `${row.date}-${row.route_template}`}
             columns={[
               { label: "Día UTC", render: (row) => row.date },
-              { label: "Ruta", render: (row) => <code>{row.route_template}</code> },
+              {
+                label: "Ruta",
+                render: (row) => (
+                  <code className="rounded-sm bg-bg-alt px-1.5 py-0.5 font-mono text-xs text-ink">
+                    {row.route_template}
+                  </code>
+                ),
+              },
               { label: "Peticiones", align: "right", render: (row) => numberFormatter.format(row.requests) },
               { label: "Errores", align: "right", render: (row) => numberFormatter.format(row.errors) },
               { label: "Tasa", align: "right", render: (row) => percentFormatter.format(row.error_rate) },
@@ -189,6 +248,8 @@ export function TelemetryDashboard() {
           />
 
           <MetricSection
+            index="03"
+            captionId="telemetry-latency-caption"
             title="Latencia observada"
             description="Media y percentil 95 de la duración de peticiones, en milisegundos."
             rows={report.metrics.latency_by_route}
@@ -196,14 +257,23 @@ export function TelemetryDashboard() {
             rowKey={(row) => `${row.date}-${row.route_template}`}
             columns={[
               { label: "Día UTC", render: (row) => row.date },
-              { label: "Ruta", render: (row) => <code>{row.route_template}</code> },
+              {
+                label: "Ruta",
+                render: (row) => (
+                  <code className="rounded-sm bg-bg-alt px-1.5 py-0.5 font-mono text-xs text-ink">
+                    {row.route_template}
+                  </code>
+                ),
+              },
               { label: "Muestras", align: "right", render: (row) => numberFormatter.format(row.samples) },
-              { label: "Media", align: "right", render: (row) => numberFormatter.format(row.mean_ms) },
-              { label: "P95", align: "right", render: (row) => numberFormatter.format(row.p95_ms) },
+              { label: "Media (ms)", align: "right", render: (row) => numberFormatter.format(row.mean_ms) },
+              { label: "P95 (ms)", align: "right", render: (row) => numberFormatter.format(row.p95_ms) },
             ]}
           />
 
           <MetricSection
+            index="04"
+            captionId="telemetry-auth-caption"
             title="Fallos de inicio de sesión"
             description="Fallos sobre el total de intentos por día."
             rows={report.metrics.auth_failure_rate}
@@ -213,11 +283,15 @@ export function TelemetryDashboard() {
               { label: "Día UTC", render: (row) => row.date },
               { label: "Intentos", align: "right", render: (row) => numberFormatter.format(row.attempts) },
               { label: "Fallos", align: "right", render: (row) => numberFormatter.format(row.failures) },
-              { label: "Tasa de fallos", align: "right", render: (row) => percentFormatter.format(row.failure_rate) },
+              {
+                label: "Tasa de fallos",
+                align: "right",
+                render: (row) => percentFormatter.format(row.failure_rate),
+              },
             ]}
           />
         </div>
-      )}
+      ) : null}
     </main>
   );
 }

@@ -1,19 +1,19 @@
 /**
  * NEXOVA SOLUTIONS - app/_components/form-styles.ts
- * Clases Tailwind compartidas por los formularios de auth (login, register,
- * profile, change-password).
+ * Clases compartidas por los formularios de auth y operaciones usando tokens canónicos.
  */
 
 export const FIELD_CLASS =
-  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus-visible:outline-zinc-50";
+  "rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors duration-150 focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-bg-alt disabled:opacity-70";
 
-export const LABEL_CLASS = "flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300";
+export const LABEL_CLASS =
+  "flex flex-col gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-muted";
 
 export const PRIMARY_BUTTON_CLASS =
-  "rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300 dark:focus-visible:outline-zinc-50";
+  "inline-flex items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
 
 export const ERROR_CLASS =
-  "rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300";
+  "rounded-md border border-status-err-line bg-status-err-bg px-4 py-3 text-sm text-status-err-ink";
 
 export const SUCCESS_CLASS =
-  "rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300";
+  "rounded-md border border-status-ok-line bg-status-ok-bg px-4 py-3 text-sm text-status-ok-ink";

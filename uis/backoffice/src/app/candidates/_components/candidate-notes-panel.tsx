@@ -4,6 +4,15 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { addCandidateNote, deleteCandidateNote, getCandidateNotes } from "../../../services/api";
 import type { CandidateNote } from "../../../types/candidate";
+import {
+  buttonStyles,
+  Card,
+  EmptyState,
+  ErrorState,
+  FIELD_BASE_CLASS,
+  SectionKicker,
+  Skeleton,
+} from "../../_components/ui";
 
 type NotesResult = {
   candidateId: string;
@@ -28,7 +37,8 @@ export function CandidateNotesPanel({ candidateId }: { candidateId: string }) {
   const [saving, setSaving] = useState(false);
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const loading = result === null || result.candidateId !== candidateId || result.reloadToken !== reloadToken;
+  const loading =
+    result === null || result.candidateId !== candidateId || result.reloadToken !== reloadToken;
   const notes = !loading && result.status === "success" ? result.notes : [];
   const loadError = !loading && result.status === "error" ? result.errorMessage : null;
 
@@ -102,71 +112,92 @@ export function CandidateNotesPanel({ candidateId }: { candidateId: string }) {
   }
 
   return (
-    <section
-      id="candidate-notes-panel"
-      aria-labelledby="candidate-notes-title"
-      className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950"
-    >
-      <h2 id="candidate-notes-title" className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Notas internas
-      </h2>
-
-      {loading && <p role="status" aria-live="polite" className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">Cargando notas…</p>}
-      {loadError && (
-        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          <p role="alert">{loadError}</p>
-          <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="mt-2 font-medium underline">
-            Reintentar
-          </button>
+    <Card padding="md" className="mt-4">
+      <section id="candidate-notes-panel" aria-labelledby="candidate-notes-title" className="space-y-4">
+        <div className="border-b border-line pb-3">
+          <SectionKicker>Registro interno</SectionKicker>
+          <h2 id="candidate-notes-title" className="mt-1 font-display text-lg font-bold text-ink">
+            Notas internas
+          </h2>
         </div>
-      )}
 
-      {!loading && !loadError && (
-        <>
-          {actionError && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{actionError}</p>}
-          <form onSubmit={handleAddNote} className="mt-4 flex flex-col gap-2">
-            <label htmlFor="candidate-internal-note" className="sr-only">Escribe una nota interna sobre este candidato</label>
-            <textarea
-              id="candidate-internal-note"
-              value={noteText}
-              onChange={(event) => setNoteText(event.target.value)}
-              placeholder="Escribe una nota interna sobre este candidato..."
-              rows={3}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-            <button
-              type="submit"
-              disabled={saving || noteText.trim() === ""}
-              className="inline-flex w-fit items-center justify-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300"
-            >
-              {saving ? "Añadiendo..." : "Añadir nota"}
-            </button>
-          </form>
+        {loading ? (
+          <div role="status" aria-live="polite" className="space-y-2.5">
+            <span className="sr-only">Cargando notas…</span>
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-4/5" />
+          </div>
+        ) : null}
 
-          {notes.length === 0 ? (
-            <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">Este candidato todavía no tiene notas.</p>
-          ) : (
-            <ul className="mt-4 flex flex-col gap-3">
-              {notes.map((note) => (
-                <li key={note.id} className="flex items-start justify-between gap-4 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
-                  <div>
-                    <p className="text-sm text-zinc-900 dark:text-zinc-50">{note.text}</p>
-                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{formatNoteDate(note.date)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteNote(note.id)}
-                    disabled={deletingNoteId === note.id}
-                    className="shrink-0 text-sm font-medium text-red-600 hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-red-400"
+        {loadError ? (
+          <ErrorState
+            title="No se pudieron cargar las notas"
+            message={loadError}
+            onRetry={() => setReloadToken((value) => value + 1)}
+          />
+        ) : null}
+
+        {!loading && !loadError ? (
+          <>
+            {actionError ? (
+              <ErrorState title="Error al guardar la nota" message={actionError} />
+            ) : null}
+
+            <form onSubmit={handleAddNote} className="flex flex-col gap-2.5">
+              <label htmlFor="candidate-internal-note" className="sr-only">
+                Escribe una nota interna sobre este candidato
+              </label>
+              <textarea
+                id="candidate-internal-note"
+                value={noteText}
+                onChange={(event) => setNoteText(event.target.value)}
+                placeholder="Escribe una nota interna sobre este candidato…"
+                rows={3}
+                className={FIELD_BASE_CLASS}
+              />
+              <button
+                type="submit"
+                disabled={saving || noteText.trim() === ""}
+                className={buttonStyles("primary", "sm", "w-fit")}
+              >
+                {saving ? "Añadiendo…" : "Añadir nota"}
+              </button>
+            </form>
+
+            {notes.length === 0 ? (
+              <EmptyState
+                kicker="Sin anotaciones"
+                title="Este candidato todavía no tiene notas."
+                description="Añade observaciones de entrevistas o próximos pasos para el equipo."
+              />
+            ) : (
+              <ul className="flex flex-col gap-2.5">
+                {notes.map((note) => (
+                  <li
+                    key={note.id}
+                    className="flex items-start justify-between gap-4 rounded-md border border-line bg-bg/60 px-4 py-3"
                   >
-                    {deletingNoteId === note.id ? "Borrando..." : "Eliminar"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-    </section>
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm leading-relaxed text-ink">{note.text}</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted tabular-nums">
+                        {formatNoteDate(note.date)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteNote(note.id)}
+                      disabled={deletingNoteId === note.id}
+                      className="shrink-0 rounded-sm text-xs font-medium text-status-err-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-55"
+                    >
+                      {deletingNoteId === note.id ? "Borrando…" : "Eliminar"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : null}
+      </section>
+    </Card>
   );
 }

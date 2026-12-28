@@ -13,7 +13,21 @@ import {
   type InventoryOrder,
   type InventoryOrderType,
 } from "../../../types/inventory";
-import { INVENTORY_ERROR_CLASS } from "./inventory-fields";
+import {
+  Badge,
+  buttonStyles,
+  Card,
+  EmptyState,
+  ErrorState,
+  FIELD_BASE_CLASS,
+  LABEL_BASE_CLASS,
+  ResponsiveTable,
+  SectionKicker,
+  TABLE_CELL_CLASS,
+  TABLE_HEAD_CELL_CLASS,
+  TABLE_NUM_CELL_CLASS,
+  TableSkeleton,
+} from "../../_components/ui";
 import { OrderHistorySummary } from "./order-history-summary";
 
 type OrdersResult =
@@ -35,7 +49,8 @@ function OrderHistoryView() {
     ? (officeParam as InventoryOffice)
     : "";
   const typeParam = searchParams.get("tipo");
-  const orderType: InventoryOrderType | "" = typeParam === "inbound" || typeParam === "outbound" ? typeParam : "";
+  const orderType: InventoryOrderType | "" =
+    typeParam === "inbound" || typeParam === "outbound" ? typeParam : "";
   const [reloadToken, setReloadToken] = useState(0);
   const [result, setResult] = useState<OrdersResult | null>(null);
   const requestKey = JSON.stringify({ office, reloadToken });
@@ -74,90 +89,177 @@ function OrderHistoryView() {
 
   return (
     <main className="flex flex-col gap-6 pb-8">
-      <header className="border-b border-zinc-200 pb-6 dark:border-zinc-800">
-        <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">Historial de inventario</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Entradas y salidas, con su producto y persona responsable.</p>
-      </header>
-
-      <section aria-label="Filtros del historial" className="grid gap-3 sm:grid-cols-2 sm:max-w-xl">
-        <label className="flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          Oficina
-          <select value={office} onChange={(event) => updateFilter("office", event.target.value)} className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50">
-            <option value="">Todas las oficinas</option>
-            {INVENTORY_OFFICES.map((value) => <option key={value} value={value}>{INVENTORY_OFFICE_LABELS[value]}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          Tipo de movimiento
-          <select value={orderType} onChange={(event) => updateFilter("tipo", event.target.value)} className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50">
-            <option value="">Entradas y salidas</option>
-            <option value="inbound">Entradas</option>
-            <option value="outbound">Salidas</option>
-          </select>
-        </label>
-      </section>
-
-      {!loading && !error && <OrderHistorySummary orders={allOrders} />}
-
-      {loading && <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">Cargando historial…</p>}
-      {error && (
-        <div className={INVENTORY_ERROR_CLASS}>
-          <p role="alert">{error}</p>
-          <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="mt-2 font-medium underline">Reintentar</button>
-        </div>
-      )}
-      {!loading && !error && orders.length === 0 && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {allOrders.length === 0 ? "Todavía no hay movimientos de inventario." : "No hay movimientos para los filtros seleccionados."}
+      <div className="space-y-1">
+        <SectionKicker index="04">Trazabilidad · Órdenes registradas</SectionKicker>
+        <p className="text-sm text-muted">
+          Entradas y salidas agrupadas por tipo y oficina, con producto y persona responsable.
         </p>
-      )}
-      {!loading && !error && orders.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-          <table className="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-            <thead className="bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-              <tr>
-                <th scope="col" className="px-4 py-3">Fecha</th>
-                <th scope="col" className="px-4 py-3">Movimiento</th>
-                <th scope="col" className="px-4 py-3">Producto</th>
-                <th scope="col" className="px-4 py-3">Cantidad</th>
-                <th scope="col" className="px-4 py-3">Oficina</th>
-                <th scope="col" className="px-4 py-3">Creado por</th>
-                <th scope="col" className="px-4 py-3">Detalle</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 bg-white dark:divide-zinc-800 dark:bg-zinc-950">
-              {orders.map((order) => (
-                <tr key={`${order.orderType}-${order.id}`}>
-                  <td className="whitespace-nowrap px-4 py-3 text-zinc-600 dark:text-zinc-400">{formatDate(order.createdAt)}</td>
-                  <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-50">{INVENTORY_ORDER_TYPE_LABELS[order.orderType]}</td>
-                  <td className="px-4 py-3">
-                    <span className="block font-medium text-zinc-900 dark:text-zinc-50">{order.asset.name}</span>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">SKU: {order.asset.sku}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-50">{order.orderType === "inbound" ? "+" : "−"}{order.quantity}</td>
-                  <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">{INVENTORY_OFFICE_LABELS[order.office]}</td>
-                  <td className="px-4 py-3">
-                    {order.creatorName ? (
-                      <span className="text-zinc-700 dark:text-zinc-300">{order.creatorName}</span>
-                    ) : (
-                      <span className="text-zinc-600 dark:text-zinc-400">Usuario no disponible</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">
-                    {order.orderType === "inbound"
-                      ? `Proveedor: ${order.supplier ?? "No indicado"}`
-                      : `${order.exitType ? INVENTORY_EXIT_TYPE_LABELS[order.exitType] : "Salida"}${order.assignedTo ? ` · ${order.assignedTo}` : ""}`}
-                  </td>
-                </tr>
+      </div>
+
+      <Card padding="sm">
+        <section aria-label="Filtros del historial" className="grid gap-3 sm:max-w-xl sm:grid-cols-2">
+          <label className={LABEL_BASE_CLASS}>
+            Oficina
+            <select
+              value={office}
+              onChange={(event) => updateFilter("office", event.target.value)}
+              className={`cursor-pointer ${FIELD_BASE_CLASS}`}
+            >
+              <option value="">Todas las oficinas</option>
+              {INVENTORY_OFFICES.map((value) => (
+                <option key={value} value={value}>
+                  {INVENTORY_OFFICE_LABELS[value]}
+                </option>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </select>
+          </label>
+          <label className={LABEL_BASE_CLASS}>
+            Tipo de movimiento
+            <select
+              value={orderType}
+              onChange={(event) => updateFilter("tipo", event.target.value)}
+              className={`cursor-pointer ${FIELD_BASE_CLASS}`}
+            >
+              <option value="">Entradas y salidas</option>
+              <option value="inbound">Entradas</option>
+              <option value="outbound">Salidas</option>
+            </select>
+          </label>
+        </section>
+      </Card>
+
+      {!loading && !error ? <OrderHistorySummary orders={allOrders} /> : null}
+
+      {loading ? <TableSkeleton rows={5} columns={6} label="Cargando historial…" /> : null}
+
+      {error ? (
+        <ErrorState
+          title="No se pudo cargar el historial"
+          message={error}
+          onRetry={() => setReloadToken((value) => value + 1)}
+        />
+      ) : null}
+
+      {!loading && !error && orders.length === 0 ? (
+        <EmptyState
+          kicker="Sin movimientos"
+          title={
+            allOrders.length === 0
+              ? "Todavía no hay movimientos de inventario."
+              : "No hay movimientos para los filtros seleccionados."
+          }
+          description={
+            allOrders.length === 0
+              ? "Registra una orden de entrada o salida para comenzar la trazabilidad."
+              : "Ajusta los filtros de oficina o tipo de movimiento."
+          }
+          action={
+            allOrders.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  updateFilter("office", "");
+                  updateFilter("tipo", "");
+                }}
+                className={buttonStyles("secondary", "sm")}
+              >
+                Limpiar filtros
+              </button>
+            ) : undefined
+          }
+        />
+      ) : null}
+
+      {!loading && !error && orders.length > 0 ? (
+        <ResponsiveTable
+          captionId="inventory-orders-caption"
+          caption="Historial de órdenes de entrada y salida"
+        >
+          <thead>
+            <tr>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Fecha
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Movimiento
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Producto
+              </th>
+              <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>
+                Cantidad
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Oficina
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Creado por
+              </th>
+              <th scope="col" className={TABLE_HEAD_CELL_CLASS}>
+                Detalle
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((order) => (
+              <tr
+                key={`${order.orderType}-${order.id}`}
+                className="transition-colors duration-150 hover:bg-bg-alt/40"
+              >
+                <td
+                  data-label="Fecha"
+                  className={`${TABLE_CELL_CLASS} whitespace-nowrap font-mono text-xs text-muted tabular-nums`}
+                >
+                  {formatDate(order.createdAt)}
+                </td>
+                <td data-label="Movimiento" className={TABLE_CELL_CLASS}>
+                  <Badge tone={order.orderType === "inbound" ? "success" : "warning"} mono>
+                    {INVENTORY_ORDER_TYPE_LABELS[order.orderType]}
+                  </Badge>
+                </td>
+                <th scope="row" className={TABLE_CELL_CLASS}>
+                  <span className="block font-semibold text-ink">{order.asset.name}</span>
+                  <span className="font-mono text-[11px] text-muted tabular-nums">
+                    SKU: {order.asset.sku}
+                  </span>
+                </th>
+                <td
+                  data-label="Cantidad"
+                  className={`${TABLE_NUM_CELL_CLASS} font-semibold ${
+                    order.orderType === "inbound" ? "text-status-ok-ink" : "text-ink"
+                  }`}
+                >
+                  {order.orderType === "inbound" ? "+" : "−"}
+                  {order.quantity}
+                </td>
+                <td data-label="Oficina" className={TABLE_CELL_CLASS}>
+                  <Badge tone="neutral" mono>
+                    {INVENTORY_OFFICE_LABELS[order.office]}
+                  </Badge>
+                </td>
+                <td data-label="Creado por" className={`${TABLE_CELL_CLASS} text-muted`}>
+                  {order.creatorName ? order.creatorName : "Usuario no disponible"}
+                </td>
+                <td data-label="Detalle" className={`${TABLE_CELL_CLASS} text-muted`}>
+                  {order.orderType === "inbound"
+                    ? `Proveedor: ${order.supplier ?? "No indicado"}`
+                    : `${order.exitType ? INVENTORY_EXIT_TYPE_LABELS[order.exitType] : "Salida"}${
+                        order.assignedTo ? ` · ${order.assignedTo}` : ""
+                      }`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </ResponsiveTable>
+      ) : null}
     </main>
   );
 }
 
 export default function InventoryHistoryPage() {
-  return <Suspense fallback={<p role="status" className="text-sm text-zinc-500">Cargando historial…</p>}><OrderHistoryView /></Suspense>;
+  return (
+    <Suspense fallback={<TableSkeleton rows={5} columns={6} label="Cargando historial…" />}>
+      <OrderHistoryView />
+    </Suspense>
+  );
 }

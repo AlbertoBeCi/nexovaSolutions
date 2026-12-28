@@ -1,8 +1,6 @@
 /**
  * NEXOVA SOLUTIONS - incidencias/page.tsx
- * Página de análisis de tickets de soporte: sube un CSV a
- * POST /api/incidents/analyze, muestra el resumen devuelto, y permite
- * exportar ese resultado con GET /api/incidents/results/export.
+ * Analizador editorial de tickets de soporte en CSV.
  */
 
 "use client";
@@ -10,6 +8,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { RequireAuth } from "../_components/require-auth";
+import { buttonStyles, ErrorState, SectionKicker, Skeleton } from "../_components/ui";
 import { analyzeIncidentsCsv, downloadIncidentsResultsCsv } from "../../services/incidents-api";
 import type { IncidentsAnalysisSummary } from "../../types/incidents";
 import { CsvUploader } from "./_components/csv-uploader";
@@ -17,7 +16,11 @@ import { CsvUploader } from "./_components/csv-uploader";
 const AnalysisSummaryView = dynamic(
   () => import("./_components/analysis-summary").then((module) => module.AnalysisSummaryView),
   {
-    loading: () => <p role="status" aria-live="polite" className="text-sm text-zinc-500 dark:text-zinc-400">Preparando el resumen del análisis…</p>,
+    loading: () => (
+      <p role="status" aria-live="polite" className="text-sm text-muted">
+        Preparando el resumen del análisis…
+      </p>
+    ),
   }
 );
 
@@ -66,15 +69,13 @@ function IncidenciasView() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
-            Análisis de incidencias
-          </h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Sube el CSV de tickets de soporte exportado del helpdesk para ver métricas de
-            validez, categoría, estado y satisfacción del cliente.
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <SectionKicker index="02">Operativa · 7 reglas · 5 categorías · 3 estados</SectionKicker>
+          <p className="max-w-2xl text-sm text-muted">
+            Sube el CSV de tickets de soporte exportado del helpdesk para validar la calidad de los
+            datos y consultar métricas agregadas sin exponer correos de clientes.
           </p>
         </div>
 
@@ -83,23 +84,36 @@ function IncidenciasView() {
           onClick={handleExport}
           disabled={exporting || !summary}
           title={!summary ? "Analiza un archivo primero para poder exportarlo" : undefined}
-          className="inline-flex w-fit items-center justify-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          className={buttonStyles("primary", "md", "w-fit shrink-0")}
         >
-          {exporting ? "Exportando..." : "Exportar resultados a CSV"}
+          {exporting ? "Exportando…" : "Exportar resultados a CSV"}
         </button>
-      </header>
+      </div>
 
       <CsvUploader onFileSelected={handleFileSelected} disabled={analyzing} />
 
-      {analyzing && <p role="status" aria-live="polite" className="text-sm text-zinc-500 dark:text-zinc-400">Analizando archivo...</p>}
+      {analyzing ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="space-y-3 rounded-md border border-line bg-surface p-5"
+        >
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-accent">
+            Analizando archivo…
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        </div>
+      ) : null}
 
-      {errorMessage && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          {errorMessage}
-        </p>
-      )}
+      {errorMessage ? (
+        <ErrorState title="No se pudo procesar el análisis" message={errorMessage} />
+      ) : null}
 
-      {!analyzing && summary && <AnalysisSummaryView summary={summary} />}
+      {!analyzing && summary ? <AnalysisSummaryView summary={summary} /> : null}
     </main>
   );
 }
